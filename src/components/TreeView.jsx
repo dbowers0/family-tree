@@ -1,0 +1,347 @@
+import { useState, useMemo, useRef, useEffect } from "react";
+import { useParams, useSearchParams, useNavigate } from "react-router-dom";
+import {
+  Plus, Trash2, Download, Upload, ChevronLeft, Users, ZoomIn, ZoomOut,
+  Maximize2, ChevronDown, ChevronUp, Share2, Eye,
+} from "lucide-react";
+import * as api from "../lib/api";
+import { buildLayout, CW, CH } from "../lib/layout";
+import { uid, newPerson, fullName, lifespan, countDescendants, blankPersonForm } from "../lib/model";
+import { Avatar, Modal, PersonModalForm, AddChildForm, AddParentsForm } from "./ui";
+import PersonPage from "./PersonPage";
+import ShareModal from "./ShareModal";
+
+export default function TreeView({ user }) {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tree, setTree] = useState(null); // {id, name, owner_id, people, unions}
+  const [role, setRole] = useState(null); // owner | editor | viewer
+  const [loadError, setLoadError] = useState("");
+  const [saveState, setSaveState] = useState("saved"); // saved | saving | error
+  const [collapsed, setCollapsed] = useState(() => new Set());
+  const [zoom, setZoom] = useState(0.9);
+  const [pan, setPan] = useState({ x: 30, y: 20 });
+  const [modal, setModal] = useState(null);
+  const [showShare, setShowShare] = useState(false);
+  const dragRef = useRef(null);
+  const canvasRef = useRef(null);
+  const fileRef = useRef();
+  const loadedRef = useRef(false); // suppress autosave on initial load
+
+  const canEdit = role === "owner" || role === "editor";
+  const selected = searchParams.get("p");
+  const setSelected = (pid) => setSearchParams(pid ? { p: pid } : {}, { replace: false });
+  const person = selected && tree ? tree.people[selected] : null;
+
+  /* ---------- load ---------- */
+  useEffect(() => {
+    loadedRef.current = false;
+    setTree(null); setLoadError("");
+    (async () => {
+      try {
+        const row = await api.getTree(id);
+        const r = await api.myRole(row, user);
+        setRole(r);
+        setTree({ id: row.id, name: row.name, owner_id: row.owner_id, people: row.data.people ?? {}, unions: row.data.unions ?? [] });
+      } catch {
+        setLoadError("This tree doesn't exist or you don't have access to it. Ask the owner to share it with " + user.email + ".");
+      }
+    })();
+  }, [id, user]);
+
+  /* ---------- debounced autosave ---------- */
+  useEffect(() => {
+    if (!tree || !canEdit) return;
+    if (!loadedRef.current) { loadedRef.current = true; return; }
+    setSaveState("saving");
+    const t = setTimeout(async () => {
+      try {
+        await api.saveTree(tree.id, tree.name, { people: tree.people, unions: tree.unions });
+        setSaveState("saved");
+      } catch { setSaveState("error"); }
+    }, 800);
+    return () => clearTimeout(t);
+  }, [tree, canEdit]);
+
+  const updateTree = (fn) => { if (canEdit) setTree((t) => fn(t)); };
+
+  const layout = useMemo(() => (tree ? buildLayout(tree, collapsed) : null), [tree, collapsed]);
+
+  /* ---------- pan & zoom ---------- */
+  useEffect(() => {
+    const el = canvasRef.current; if (!el) return;
+    const onWheel = (e) => {
+      e.preventDefault();
+      setZoom((z) => Math.min(2, Math.max(0.25, z * (e.deltaY > 0 ? 0.92 : 1.08))));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [selected, tree === null]);
+
+  const onMouseDown = (e) => { dragRef.current = { sx: e.clientX, sy: e.clientY, px: pan.x, py: pan.y }; };
+  const onMouseMove = (e) => {
+    const d = dragRef.current; if (!d) return;
+    setPan({ x: d.px + (e.clientX - d.sx), y: d.py + (e.clientY - d.sy) });
+  };
+  const onMouseUp = () => { dragRef.current = null; };
+
+  const toggleCollapse = (pid) => setCollapsed((s) => { const n = new Set(s); n.has(pid) ? n.delete(pid) : n.add(pid); return n; });
+
+  /* ---------- mutations ---------- */
+  const addSpouse = (pid, form) => {
+    const sp = newPerson(form);
+    updateTree((t) => ({
+      ...t,
+      people: { ...t.people, [sp.id]: sp },
+      unions: [...t.unions, { id: uid(), partners: [pid, sp.id], status: form.status, marriageDate: form.marriageDate, endDate: "", children: [] }],
+    }));
+    setSelected(sp.id);
+  };
+
+  const addChild = (form) => {
+    const kid = newPerson(form);
+    updateTree((t) => {
+      let unions = t.unions;
+      if (form.unionId === "__single__") {
+        unions = [...unions, { id: uid(), partners: [selected], status: "partner", marriageDate: "", endDate: "", children: [{ personId: kid.id, relation: form.relation }] }];
+      } else {
+        unions = unions.map((u) => u.id === form.unionId ? { ...u, children: [...u.children, { personId: kid.id, relation: form.relation }] } : u);
+      }
+      return { ...t, people: { ...t.people, [kid.id]: kid }, unions };
+    });
+    setSelected(kid.id);
+  };
+
+  const addParents = (form) => {
+    const created = {};
+    const partners = [];
+    if (form.p1First || form.p1Last) { const a = newPerson({ firstName: form.p1First, lastName: form.p1Last, gender: "male" }); created[a.id] = a; partners.push(a.id); }
+    if (form.p2First || form.p2Last) { const b = newPerson({ firstName: form.p2First, lastName: form.p2Last, gender: "female" }); created[b.id] = b; partners.push(b.id); }
+    if (!partners.length) return;
+    updateTree((t) => ({
+      ...t,
+      people: { ...t.people, ...created },
+      unions: [...t.unions, { id: uid(), partners, status: partners.length === 2 ? "married" : "partner", marriageDate: "", endDate: "", children: [{ personId: selected, relation: "biological" }] }],
+    }));
+  };
+
+  const removePerson = (pid) => {
+    updateTree((t) => {
+      const people = { ...t.people }; delete people[pid];
+      const unions = t.unions
+        .map((u) => ({ ...u, partners: u.partners.filter((q) => q !== pid), children: u.children.filter((c) => c.personId !== pid) }))
+        // keep a union only if it still connects people: a couple, or a parent with children
+        .filter((u) => u.partners.length === 2 || (u.partners.length === 1 && u.children.length > 0));
+      return { ...t, people, unions };
+    });
+    setSelected(null); setModal(null);
+  };
+
+  const updatePerson = (pid, fields) => updateTree((t) => ({ ...t, people: { ...t.people, [pid]: { ...t.people[pid], ...fields } } }));
+  const updateUnion = (uidX, fields) => updateTree((t) => ({ ...t, unions: t.unions.map((u) => (u.id === uidX ? { ...u, ...fields } : u)) }));
+
+  const exportTree = () => {
+    const blob = new Blob([JSON.stringify({ name: tree.name, people: tree.people, unions: tree.unions }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = tree.name.replace(/\s+/g, "_") + ".json";
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+
+  const importFile = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const parsed = JSON.parse(r.result);
+        if (!parsed.people || !Array.isArray(parsed.unions)) throw new Error();
+        if (!window.confirm("Replace everything in this tree with the imported file?")) return;
+        updateTree((t) => ({ ...t, people: parsed.people, unions: parsed.unions }));
+      } catch { window.alert("Invalid tree file."); }
+    };
+    r.readAsText(f); e.target.value = "";
+  };
+
+  const addFirstPerson = (form) => {
+    const p = newPerson(form);
+    updateTree((t) => ({ ...t, people: { ...t.people, [p.id]: p } }));
+    setSelected(p.id); setModal(null);
+  };
+
+  const handlePhotoUpload = async (personId, blob) => {
+    const url = await api.uploadPhoto(tree.id, personId, blob);
+    updatePerson(personId, { photo: url });
+  };
+
+  /* ---------- render ---------- */
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center p-6 text-center">
+        <p className="text-gray-600 mb-4 max-w-md">{loadError}</p>
+        <button onClick={() => navigate("/")} className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700">Back to my trees</button>
+      </div>
+    );
+  }
+  if (!tree || !layout) {
+    return <div className="min-h-screen bg-gray-100 flex items-center justify-center text-gray-400">Loading tree…</div>;
+  }
+
+  const empty = Object.keys(tree.people).length === 0;
+
+  return (
+    <div className="h-screen flex flex-col bg-gray-100 overflow-hidden">
+      {/* Toolbar */}
+      <div className="flex items-center gap-3 px-4 py-2.5 bg-white border-b border-gray-200 z-10">
+        <button onClick={() => navigate("/")} className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900"><ChevronLeft size={17} /> Trees</button>
+        <input
+          value={tree.name}
+          readOnly={!canEdit}
+          onChange={(e) => updateTree((t) => ({ ...t, name: e.target.value }))}
+          className="font-semibold text-gray-800 bg-transparent border border-transparent hover:border-gray-300 focus:border-blue-400 rounded px-2 py-0.5 focus:outline-none"
+        />
+        <span className="text-xs text-gray-400">{Object.keys(tree.people).length} people</span>
+        {canEdit ? (
+          <span className={`text-xs ${saveState === "error" ? "text-red-500" : "text-gray-400"}`}>
+            {saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
+          </span>
+        ) : (
+          <span className="flex items-center gap-1 text-xs text-amber-600 bg-amber-50 rounded-full px-2 py-0.5"><Eye size={11} /> View only</span>
+        )}
+        <div className="flex-1" />
+        {!person && (
+          <div className="flex items-center gap-1 mr-2">
+            <button title="Zoom out" onClick={() => setZoom((z) => Math.max(0.25, z - 0.12))} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"><ZoomOut size={16} /></button>
+            <span className="text-xs text-gray-500 w-10 text-center">{Math.round(zoom * 100)}%</span>
+            <button title="Zoom in" onClick={() => setZoom((z) => Math.min(2, z + 0.12))} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"><ZoomIn size={16} /></button>
+            <button title="Reset view" onClick={() => { setZoom(0.9); setPan({ x: 30, y: 20 }); }} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"><Maximize2 size={15} /></button>
+          </div>
+        )}
+        {role === "owner" && (
+          <button onClick={() => setShowShare(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700"><Share2 size={14} /> Share</button>
+        )}
+        {canEdit && (
+          <>
+            <button onClick={() => fileRef.current.click()} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Upload size={14} /> Import</button>
+            <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={importFile} />
+          </>
+        )}
+        <button onClick={exportTree} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Download size={14} /> Export</button>
+      </div>
+
+      <div className="flex-1 flex overflow-hidden">
+        {person ? (
+          <PersonPage key={person.id} person={person} tree={tree}
+            canEdit={canEdit}
+            onBack={() => setSelected(null)}
+            onSelect={setSelected}
+            updatePerson={updatePerson}
+            updateUnion={updateUnion}
+            openModal={setModal}
+            onPhotoUpload={handlePhotoUpload}
+          />
+        ) : (
+          <div ref={canvasRef} className="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing select-none"
+            onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={() => (dragRef.current = null)}>
+            {empty ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400">
+                <Users size={40} className="mb-3" />
+                <p className="mb-4">This tree is empty.</p>
+                {canEdit && (
+                  <button onClick={() => setModal({ type: "firstPerson" })}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm"><Plus size={15} /> Add first person</button>
+                )}
+              </div>
+            ) : (
+              <div style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "0 0", width: layout.w, height: layout.h, position: "relative" }}>
+                <svg width={layout.w} height={layout.h} className="absolute top-0 left-0 pointer-events-none">
+                  {layout.links.map((l, i) => (
+                    <polyline key={i} points={l.pts.map((p) => p.join(",")).join(" ")} fill="none"
+                      stroke={l.relation && l.relation !== "biological" ? "#a78bfa" : "#9ca3af"}
+                      strokeWidth="1.5" strokeDasharray={l.relation && l.relation !== "biological" ? "4 3" : ""} />
+                  ))}
+                  {layout.marriages.map((m, i) => (
+                    <g key={"m" + i}>
+                      <line x1={m.x1} y1={m.y} x2={m.x2} y2={m.y}
+                        stroke={m.union && m.union.status === "divorced" ? "#f87171" : "#9ca3af"} strokeWidth="1.5"
+                        strokeDasharray={m.union && m.union.status === "divorced" ? "4 3" : ""} />
+                      <circle cx={(m.x1 + m.x2) / 2} cy={m.y} r="7" fill="white" stroke="#9ca3af" strokeWidth="1.2" />
+                      <text x={(m.x1 + m.x2) / 2} y={m.y + 3.5} textAnchor="middle" fontSize="9" fill="#6b7280">
+                        {m.union && m.union.status === "divorced" ? "÷" : "⚭"}
+                      </text>
+                    </g>
+                  ))}
+                </svg>
+                {layout.nodes.map((n) => {
+                  const p = tree.people[n.id]; if (!p) return null;
+                  const hasKids = tree.unions.some((u) => u.partners.includes(n.id) && u.children.length > 0);
+                  const isCollapsed = collapsed.has(n.id);
+                  const desc = isCollapsed ? countDescendants(tree, n.id) : 0;
+                  return (
+                    <div key={n.id}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={() => setSelected(n.id)}
+                      style={{ position: "absolute", left: n.x, top: n.y, width: CW, height: CH }}
+                      className="bg-white rounded-lg border-2 border-gray-200 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-blue-300 px-3 py-2 flex flex-col justify-between">
+                      <div className="flex items-center gap-2">
+                        <Avatar p={p} />
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-gray-800 truncate">{fullName(p)}</div>
+                          <div className="text-xs text-gray-500 truncate">{lifespan(p) || p.occupation || " "}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-gray-400 truncate">{p.deathDate ? "Deceased" : p.occupation && lifespan(p) ? p.occupation : ""}</span>
+                        {hasKids && n.anchor && (
+                          <button onClick={(e) => { e.stopPropagation(); toggleCollapse(n.id); }}
+                            className="flex items-center gap-0.5 text-xs text-blue-600 hover:bg-blue-50 rounded px-1">
+                            {isCollapsed ? <><ChevronDown size={12} />{desc}</> : <ChevronUp size={12} />}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Modals */}
+      {showShare && <ShareModal treeId={tree.id} onClose={() => setShowShare(false)} />}
+      {modal?.type === "firstPerson" && (
+        <Modal title="Add first person" onClose={() => setModal(null)}>
+          <PersonModalForm initial={blankPersonForm()} submitLabel="Add" onSubmit={addFirstPerson} />
+        </Modal>
+      )}
+      {modal?.type === "addSpouse" && (
+        <Modal title={`Add spouse / partner for ${fullName(tree.people[modal.pid])}`} onClose={() => setModal(null)}>
+          <PersonModalForm initial={{ ...blankPersonForm(), gender: tree.people[modal.pid].gender === "male" ? "female" : "male" }}
+            showUnionFields submitLabel="Add spouse"
+            onSubmit={(f) => { addSpouse(modal.pid, f); setModal(null); }} />
+        </Modal>
+      )}
+      {modal?.type === "addChild" && person && (
+        <Modal title={`Add child of ${fullName(person)}`} onClose={() => setModal(null)}>
+          <AddChildForm data={tree} pid={selected} onSubmit={(f) => { addChild(f); setModal(null); }} />
+        </Modal>
+      )}
+      {modal?.type === "addParents" && person && (
+        <Modal title={`Add parents of ${fullName(person)}`} onClose={() => setModal(null)}>
+          <AddParentsForm onSubmit={(f) => { addParents(f); setModal(null); }} />
+        </Modal>
+      )}
+      {modal?.type === "confirmDelete" && (
+        <Modal title="Remove person" onClose={() => setModal(null)}>
+          <p className="text-sm text-gray-600 mb-1">Remove <b>{fullName(tree.people[modal.pid])}</b> from this tree?</p>
+          <p className="text-xs text-gray-500 mb-4">They will be detached from all marriages and parent–child links. Other people are kept.</p>
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setModal(null)} className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50">Cancel</button>
+            <button onClick={() => removePerson(modal.pid)} className="px-3 py-1.5 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700">Remove</button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

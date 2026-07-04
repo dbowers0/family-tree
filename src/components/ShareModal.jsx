@@ -1,0 +1,68 @@
+import { useState, useEffect } from "react";
+import { Trash2, Link as LinkIcon, Check } from "lucide-react";
+import * as api from "../lib/api";
+import { Modal, TInput, TSelect } from "./ui";
+
+export default function ShareModal({ treeId, onClose }) {
+  const [shares, setShares] = useState([]);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("viewer");
+  const [err, setErr] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const load = () => api.listShares(treeId).then(setShares).catch((e) => setErr(e.message));
+  useEffect(() => { load(); }, [treeId]);
+
+  const add = async () => {
+    if (!email.trim()) return;
+    try { await api.addShare(treeId, email, role); setEmail(""); setErr(""); load(); }
+    catch (e) { setErr(e.message); }
+  };
+
+  const remove = async (em) => {
+    try { await api.removeShare(treeId, em); load(); } catch (e) { setErr(e.message); }
+  };
+
+  const copyLink = () => {
+    navigator.clipboard.writeText(window.location.href).then(() => {
+      setCopied(true); setTimeout(() => setCopied(false), 1500);
+    });
+  };
+
+  return (
+    <Modal title="Share this tree" onClose={onClose}>
+      <p className="text-xs text-gray-500 mb-3">
+        People you add can open this tree at the same link after signing in with the email you enter here.
+      </p>
+      <div className="flex gap-2 mb-1">
+        <div className="flex-1"><TInput type="email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} /></div>
+        <div className="w-28">
+          <TSelect value={role} onChange={(e) => setRole(e.target.value)}>
+            <option value="viewer">Can view</option>
+            <option value="editor">Can edit</option>
+          </TSelect>
+        </div>
+      </div>
+      <button onClick={add} disabled={!email.trim()} className="w-full mt-2 px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40">Add person</button>
+      {err && <p className="text-xs text-red-600 mt-2">{err}</p>}
+
+      {shares.length > 0 && (
+        <div className="mt-4 border-t border-gray-100 pt-3">
+          {shares.map((s) => (
+            <div key={s.email} className="flex items-center justify-between py-1.5">
+              <div>
+                <div className="text-sm text-gray-800">{s.email}</div>
+                <div className="text-xs text-gray-400">{s.role === "editor" ? "Can edit" : "Can view"}</div>
+              </div>
+              <button onClick={() => remove(s.email)} className="p-1.5 text-gray-400 hover:text-red-600 rounded hover:bg-gray-100"><Trash2 size={14} /></button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <button onClick={copyLink} className="w-full mt-4 flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">
+        {copied ? <><Check size={14} className="text-emerald-600" /> Copied!</> : <><LinkIcon size={14} /> Copy link</>}
+      </button>
+    </Modal>
+  );
+}
