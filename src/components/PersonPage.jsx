@@ -3,6 +3,25 @@ import { ChevronLeft, Pencil, Camera, Heart, Baby, ArrowUp, Trash2 } from "lucid
 import { fullName, lifespan, yr, relBadge, statusLabel, downscalePhoto } from "../lib/model";
 import { Avatar, Field, TInput, TSelect, PersonChipButton } from "./ui";
 
+// Defined at module scope — defining these inside PersonPage would recreate
+// them on every keystroke, remounting the form and dropping input focus.
+const Info = ({ label, value }) => value ? (
+  <div>
+    <div className="text-xs text-gray-400 uppercase tracking-wide">{label}</div>
+    <div className="text-sm text-gray-700 mt-0.5">{value}</div>
+  </div>
+) : null;
+
+const Section = ({ title, right, children }) => (
+  <div className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
+    <div className="flex items-center justify-between mb-3">
+      <h3 className="text-sm font-semibold text-gray-700">{title}</h3>
+      {right}
+    </div>
+    {children}
+  </div>
+);
+
 export default function PersonPage({ person, tree, canEdit, onBack, onSelect, updatePerson, updateUnion, openModal, onPhotoUpload }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(person);
@@ -33,23 +52,6 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
     }
     setPhotoBusy(false);
   };
-
-  const Info = ({ label, value }) => value ? (
-    <div>
-      <div className="text-xs text-gray-400 uppercase tracking-wide">{label}</div>
-      <div className="text-sm text-gray-700 mt-0.5">{value}</div>
-    </div>
-  ) : null;
-
-  const Section = ({ title, right, children }) => (
-    <div className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-semibold text-gray-700">{title}</h3>
-        {right}
-      </div>
-      {children}
-    </div>
-  );
 
   return (
     <div className="flex-1 overflow-y-auto bg-gray-100">
