@@ -1,24 +1,29 @@
 import { useState } from "react";
-import { Users, Mail } from "lucide-react";
+import { Users } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { Field, TInput } from "./ui";
 
 export default function Auth() {
+  const [mode, setMode] = useState("signin"); // signin | signup
   const [email, setEmail] = useState("");
-  const [sent, setSent] = useState(false);
+  const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const send = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    setBusy(true); setErr("");
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: { emailRedirectTo: window.location.origin },
-    });
+    setBusy(true); setErr(""); setNotice("");
+    if (mode === "signup") {
+      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+      if (error) setErr(error.message);
+      else if (!data.session) setNotice("Account created — check your email to confirm, then sign in. (If you don't want confirmation emails, disable 'Confirm email' in Supabase.)");
+      // if a session exists, App detects it and signs the user straight in
+    } else {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) setErr(error.message === "Invalid login credentials" ? "Wrong email or password — or no account yet. Use Create account below." : error.message);
+    }
     setBusy(false);
-    if (error) setErr(error.message);
-    else setSent(true);
   };
 
   return (
@@ -28,24 +33,29 @@ export default function Auth() {
           <Users size={24} />
         </div>
         <h1 className="text-xl font-bold text-gray-800 mb-1">Family Tree</h1>
-        <p className="text-sm text-gray-500 mb-6">Sign in with your email — we'll send you a magic link, no password needed.</p>
-        {sent ? (
-          <div className="flex items-start gap-3 bg-emerald-50 border border-emerald-200 rounded-lg p-4">
-            <Mail size={18} className="text-emerald-600 mt-0.5 flex-shrink-0" />
-            <p className="text-sm text-emerald-800">Check <b>{email}</b> for a sign-in link, then come back here.</p>
-          </div>
-        ) : (
-          <form onSubmit={send}>
-            <Field label="Email address">
-              <TInput type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoFocus />
-            </Field>
-            {err && <p className="text-sm text-red-600 mb-3">{err}</p>}
-            <button type="submit" disabled={busy || !email.trim()}
-              className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium disabled:opacity-50">
-              {busy ? "Sending…" : "Send magic link"}
-            </button>
-          </form>
-        )}
+        <p className="text-sm text-gray-500 mb-6">
+          {mode === "signin" ? "Sign in to see your family trees." : "Create an account — takes ten seconds."}
+        </p>
+        <form onSubmit={submit}>
+          <Field label="Email address">
+            <TInput type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoFocus />
+          </Field>
+          <Field label={mode === "signup" ? "Choose a password (6+ characters)" : "Password"}>
+            <TInput type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)}
+              autoComplete={mode === "signup" ? "new-password" : "current-password"} />
+          </Field>
+          {err && <p className="text-sm text-red-600 mb-3">{err}</p>}
+          {notice && <p className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3 mb-3">{notice}</p>}
+          <button type="submit" disabled={busy || !email.trim() || password.length < 6}
+            className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium disabled:opacity-50">
+            {busy ? "Working…" : mode === "signin" ? "Sign in" : "Create account"}
+          </button>
+        </form>
+        <button
+          onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setErr(""); setNotice(""); }}
+          className="w-full mt-3 text-sm text-blue-600 hover:underline">
+          {mode === "signin" ? "New here? Create account" : "Already have an account? Sign in"}
+        </button>
       </div>
     </div>
   );
