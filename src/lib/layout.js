@@ -63,11 +63,34 @@ export const buildLayout = (data, collapsedSet) => {
     return { pid, spouses, blocks };
   };
 
+  // True roots are parentless people whose spouse-chain is also parentless.
+  // A married-in spouse (no parents, but partner has parents) must NOT seed a
+  // root — they'll be placed beside their partner deeper in the tree.
+  const chainHasParents = (pid) => {
+    const seen = new Set([pid]);
+    const stack = [pid];
+    while (stack.length) {
+      const cur = stack.pop();
+      for (const u of unionsOf(cur)) {
+        for (const q of u.partners) {
+          if (q && !seen.has(q)) {
+            if (childUnion[q]) return true;
+            seen.add(q); stack.push(q);
+          }
+        }
+      }
+    }
+    return false;
+  };
+
   const roots = [];
+  Object.keys(people).forEach((pid) => {
+    if (!childUnion[pid] && !placed.has(pid) && !chainHasParents(pid)) roots.push(buildStruct(pid));
+  });
+  // Anyone still unplaced (odd data, collapsed edge cases): render as extra roots
   Object.keys(people).forEach((pid) => {
     if (!childUnion[pid] && !placed.has(pid)) roots.push(buildStruct(pid));
   });
-  // Anyone still unplaced (cycles/odd data): render as extra roots
   Object.keys(people).forEach((pid) => { if (!placed.has(pid)) roots.push(buildStruct(pid)); });
 
   const measure = (s) => {
