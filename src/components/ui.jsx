@@ -2,12 +2,14 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { fullName, initials, avatarColor, lifespan } from "../lib/model";
 
-export const Avatar = ({ p, size = 36, text = "text-xs" }) =>
+export const Avatar = ({ p, size = 36, text = "text-xs", className = "" }) =>
   p.photo ? (
-    <img src={p.photo} alt={fullName(p)} style={{ width: size, height: size }} className="rounded-full object-cover flex-shrink-0 border border-gray-200" />
+    <img src={p.photo} alt={fullName(p)} style={{ width: size, height: size }} className={`rounded-full object-cover flex-shrink-0 border border-gray-200 ${className}`} />
   ) : (
-    <div style={{ width: size, height: size }} className={`rounded-full ${avatarColor(p.gender)} text-white flex items-center justify-center ${text} font-bold flex-shrink-0`}>{initials(p)}</div>
+    <div style={{ width: size, height: size }} className={`rounded-full ${avatarColor(p.gender)} text-white flex items-center justify-center ${text} font-bold flex-shrink-0 ${className}`}>{initials(p)}</div>
   );
+
+export const ringColor = (g) => (g === "male" ? "ring-blue-200" : g === "female" ? "ring-rose-200" : "ring-violet-200");
 
 export const Field = ({ label, children }) => (
   <label className="block mb-3">

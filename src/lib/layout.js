@@ -4,7 +4,7 @@
    plus SVG connector geometry.
 ============================================================= */
 
-export const CW = 176, CH = 92, SG = 44, HG = 28, VG = 96, TOP = 30;
+export const CW = 190, CH = 172, SG = 44, HG = 28, VG = 96, TOP = 30;
 
 export const buildLayout = (data, collapsedSet) => {
   const { people, unions } = data;
@@ -25,24 +25,40 @@ export const buildLayout = (data, collapsedSet) => {
     });
   };
 
-  // Build structure tree (decides which card acts as anchor vs spouse)
+  // Build structure tree. The anchor is the blood-line member; their spouses —
+  // and those spouses' other spouses (chains like Jane–Bob–Carol) — are all
+  // grouped into the same card row, each placed next to their partner.
   const buildStruct = (pid) => {
     placed.add(pid);
-    const us = unionsOf(pid);
-    const spouses = []; // {id, unionId}
-    const blocks = []; // {union, kids: [struct]}
-    us.forEach((u) => {
-      const sp = u.partners.find((q) => q && q !== pid);
-      if (sp && !placed.has(sp)) { placed.add(sp); spouses.push({ id: sp, unionId: u.id }); }
-      if (!collapsedSet.has(pid)) {
-        const kids = [];
-        u.children.forEach((c) => { if (!placed.has(c.personId)) kids.push(buildStruct(c.personId)); });
-        if (kids.length) blocks.push({ union: u, kids });
-      } else {
-        u.children.forEach((c) => {
-          if (!placed.has(c.personId)) { placed.add(c.personId); hideDescendants(c.personId); }
-        });
-      }
+    const spouses = []; // {id, unionId, partner}
+    const collect = (cur) => {
+      unionsOf(cur).forEach((u) => {
+        const sp = u.partners.find((q) => q && q !== cur);
+        if (sp && !placed.has(sp)) {
+          placed.add(sp);
+          spouses.push({ id: sp, unionId: u.id, partner: cur });
+          collect(sp); // pull the spouse's other spouses into this unit too
+        }
+      });
+    };
+    collect(pid);
+    const unitIds = [pid, ...spouses.map((s2) => s2.id)];
+    const blocks = []; // {union, kids: [struct]} — children of ANY unit member
+    const seenU = new Set();
+    unitIds.forEach((member) => {
+      unionsOf(member).forEach((u) => {
+        if (seenU.has(u.id)) return;
+        seenU.add(u.id);
+        if (!collapsedSet.has(pid)) {
+          const kids = [];
+          u.children.forEach((c) => { if (!placed.has(c.personId)) kids.push(buildStruct(c.personId)); });
+          if (kids.length) blocks.push({ union: u, kids });
+        } else {
+          u.children.forEach((c) => {
+            if (!placed.has(c.personId)) { placed.add(c.personId); hideDescendants(c.personId); }
+          });
+        }
+      });
     });
     return { pid, spouses, blocks };
   };
@@ -66,6 +82,7 @@ export const buildLayout = (data, collapsedSet) => {
   roots.forEach(measure);
 
   const nodes = [], links = [], marriages = [];
+  const connectedUnions = new Set(); // unions that already have a visible connector
   let maxX = 0, maxY = 0;
 
   const place = (s, x, depth) => {
@@ -79,17 +96,22 @@ export const buildLayout = (data, collapsedSet) => {
       centers[id] = cx + CW / 2;
       maxX = Math.max(maxX, cx + CW); maxY = Math.max(maxY, y + CH);
     });
-    // marriage connectors: first spouse gets the classic mid-line; further
-    // spouses (2nd wife etc.) connect to the anchor via a top arc so co-spouses
-    // are never drawn as married to each other
-    s.spouses.forEach((sp, si) => {
+    // marriage connectors: adjacent partners get the classic mid-line;
+    // non-adjacent ones (a 3rd spouse etc.) get a top arc — co-spouses are
+    // never drawn as married to each other
+    let arcN = 0;
+    s.spouses.forEach((sp) => {
       const u = unions.find((q) => q.id === sp.unionId);
-      if (si === 0) {
-        const x1 = unitX + CW, x2 = x1 + SG;
+      connectedUnions.add(u.id);
+      const lo = Math.min(cardIds.indexOf(sp.partner), cardIds.indexOf(sp.id));
+      const hi = Math.max(cardIds.indexOf(sp.partner), cardIds.indexOf(sp.id));
+      if (hi - lo === 1) {
+        const x1 = unitX + lo * (CW + SG) + CW, x2 = x1 + SG;
         marriages.push({ x1, x2, y: y + CH / 2, union: u });
       } else {
-        const aTop = y - 10 - (si - 1) * 8;
-        links.push({ pts: [[centers[s.pid], y], [centers[s.pid], aTop], [centers[sp.id], aTop], [centers[sp.id], y]], union: u, arc: true });
+        const aTop = y - 12 - arcN++ * 10;
+        links.push({ pts: [[centers[sp.partner], y], [centers[sp.partner], aTop], [centers[sp.id], aTop], [centers[sp.id], y]], union: u, arc: true });
+        marriages.push({ x1: (centers[sp.partner] + centers[sp.id]) / 2, x2: (centers[sp.partner] + centers[sp.id]) / 2, y: aTop, union: u });
       }
     });
     s.centerX = centers[s.pid];
@@ -98,13 +120,15 @@ export const buildLayout = (data, collapsedSet) => {
     s.blocks.forEach((b, bi) => {
       const kidCenters = [];
       b.kids.forEach((k) => { place(k, cx0, depth + 1); kidCenters.push(k.centerX); cx0 += k.width + HG; });
-      const sp = s.spouses.find((q) => q.unionId === b.union.id);
-      const spIdx = sp ? cardIds.indexOf(sp.id) : -1;
-      // origin of the drop line
+      // origin of the drop line: between the couple if they're adjacent,
+      // otherwise under the involved card furthest from the anchor
+      const idxs = b.union.partners.map((q) => cardIds.indexOf(q)).filter((i) => i >= 0).sort((a, b2) => a - b2);
       let ox, oy;
-      if (spIdx === 1) { ox = unitX + CW + SG / 2; oy = y + CH / 2; } // between anchor & first spouse
-      else if (spIdx > 1) { ox = centers[sp.id]; oy = y + CH; }        // under that spouse's card
-      else { ox = centers[s.pid]; oy = y + CH; }                        // single/unknown partner
+      if (idxs.length === 2 && idxs[1] - idxs[0] === 1) {
+        ox = unitX + idxs[0] * (CW + SG) + CW + SG / 2; oy = y + CH / 2;
+      } else if (idxs.length >= 1) {
+        ox = unitX + idxs[idxs.length - 1] * (CW + SG) + CW / 2; oy = y + CH;
+      } else { ox = centers[s.pid]; oy = y + CH; }
       const railY = y + CH + 18 + bi * 14;
       const busY = TOP + (depth + 1) * (CH + VG) - 22;
       const first = kidCenters[0], last = kidCenters[kidCenters.length - 1];
@@ -119,5 +143,23 @@ export const buildLayout = (data, collapsedSet) => {
 
   let rx = 30;
   roots.forEach((r) => { place(r, rx, 0); rx += r.width + 80; });
+
+  // Final pass: any marriage that still has no connector (e.g. the multi-spouse
+  // person married into the family, or the second spouse was placed elsewhere)
+  // gets a routed line between the two partners wherever they ended up.
+  const nodeMap = {};
+  nodes.forEach((n) => { nodeMap[n.id] = n; });
+  let extra = 0;
+  unions.forEach((u) => {
+    if (u.partners.length !== 2 || connectedUnions.has(u.id)) return;
+    const a = nodeMap[u.partners[0]], b = nodeMap[u.partners[1]];
+    if (!a || !b) return; // a partner is inside a collapsed branch
+    const ax = a.x + CW / 2, bx = b.x + CW / 2;
+    const topY = Math.min(a.y, b.y) - 14 - (extra++ % 3) * 10;
+    links.push({ pts: [[ax, a.y], [ax, topY], [bx, topY], [bx, b.y]], union: u, arc: true });
+    marriages.push({ x1: (ax + bx) / 2, x2: (ax + bx) / 2, y: topY, union: u });
+    connectedUnions.add(u.id);
+  });
+
   return { nodes, links, marriages, w: Math.max(maxX + 60, 600), h: Math.max(maxY + 80, 400) };
 };

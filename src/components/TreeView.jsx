@@ -7,7 +7,7 @@ import {
 import * as api from "../lib/api";
 import { buildLayout, CW, CH } from "../lib/layout";
 import { uid, newPerson, fullName, lifespan, countDescendants, blankPersonForm } from "../lib/model";
-import { Avatar, Modal, PersonModalForm, AddChildForm, AddParentsForm } from "./ui";
+import { Avatar, ringColor, Modal, PersonModalForm, AddChildForm, AddParentsForm } from "./ui";
 import PersonPage from "./PersonPage";
 import ShareModal from "./ShareModal";
 
@@ -282,23 +282,18 @@ export default function TreeView({ user }) {
                       onMouseDown={(e) => e.stopPropagation()}
                       onClick={() => setSelected(n.id)}
                       style={{ position: "absolute", left: n.x, top: n.y, width: CW, height: CH }}
-                      className="bg-white rounded-lg border-2 border-gray-200 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-blue-300 px-3 py-2 flex flex-col justify-between">
-                      <div className="flex items-center gap-2">
-                        <Avatar p={p} />
-                        <div className="min-w-0">
-                          <div className="text-sm font-semibold text-gray-800 truncate">{fullName(p)}</div>
-                          <div className="text-xs text-gray-500 truncate">{lifespan(p) || p.occupation || " "}</div>
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-gray-400 truncate">{p.deathDate ? "Deceased" : p.occupation && lifespan(p) ? p.occupation : ""}</span>
-                        {hasKids && n.anchor && (
-                          <button onClick={(e) => { e.stopPropagation(); toggleCollapse(n.id); }}
-                            className="flex items-center gap-0.5 text-xs text-blue-600 hover:bg-blue-50 rounded px-1">
-                            {isCollapsed ? <><ChevronDown size={12} />{desc}</> : <ChevronUp size={12} />}
-                          </button>
-                        )}
-                      </div>
+                      className="bg-white rounded-xl border-2 border-gray-200 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-blue-300 px-2 pt-3 pb-1.5 flex flex-col items-center text-center">
+                      <Avatar p={p} size={56} text="text-lg" className={`ring-2 ring-offset-2 ${ringColor(p.gender)}`} />
+                      <div className="mt-2 w-full text-sm font-semibold text-gray-800 leading-tight line-clamp-2 break-words">{fullName(p)}</div>
+                      <div className="text-xs text-gray-500 mt-0.5">{lifespan(p)}</div>
+                      {p.occupation && <div className="w-full text-xs text-gray-400 truncate">{p.occupation}</div>}
+                      <div className="flex-1" />
+                      {hasKids && n.anchor && (
+                        <button onClick={(e) => { e.stopPropagation(); toggleCollapse(n.id); }}
+                          className="flex items-center gap-0.5 text-xs text-blue-600 hover:bg-blue-50 rounded px-1.5">
+                          {isCollapsed ? <><ChevronDown size={12} />{desc}</> : <ChevronUp size={12} />}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
