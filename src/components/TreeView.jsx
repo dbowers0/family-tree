@@ -34,6 +34,7 @@ export default function TreeView({ user }) {
   const dragRef = useRef(null);
   const canvasRef = useRef(null);
   const fileRef = useRef();
+  const searchInputRef = useRef(null);
   const loadedRef = useRef(false); // suppress autosave on initial load
   const suppressSaveRef = useRef(false); // suppress autosave for server-originated updates
   const saveStateRef = useRef("saved");
@@ -381,7 +382,7 @@ export default function TreeView({ user }) {
   return (
     <div className="h-screen flex flex-col bg-gray-100 overflow-hidden">
       {/* Toolbar */}
-      <div className="flex items-center gap-1.5 sm:gap-3 px-2 sm:px-4 py-2.5 bg-white border-b border-gray-200 z-10">
+      <div className="flex items-center gap-1.5 sm:gap-3 px-2 sm:px-4 py-2.5 bg-white border-b border-gray-200 z-10 overflow-x-auto [&>*]:shrink-0">
         <button onClick={() => navigate("/")} className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 flex-shrink-0"><ChevronLeft size={17} /><span className="hidden sm:inline"> Trees</span></button>
         <input
           value={tree.name}
@@ -397,29 +398,39 @@ export default function TreeView({ user }) {
         ) : (
           <span className="flex items-center gap-1 text-xs text-amber-600 bg-amber-50 rounded-full px-2 py-0.5"><Eye size={11} /> View only</span>
         )}
-        <div className="relative min-w-0 flex-shrink">
+        <div className="relative">
           <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
           <input
+            ref={searchInputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onBlur={() => setTimeout(() => setQuery(""), 200)}
             placeholder="Find person…"
-            className="pl-7 pr-2 py-1.5 text-sm border border-gray-300 rounded-lg w-32 sm:w-52 focus:outline-none focus:ring-2 focus:ring-blue-400"
+            className="pl-7 pr-2 py-1.5 text-sm border border-gray-300 rounded-lg w-36 sm:w-52 focus:outline-none focus:ring-2 focus:ring-blue-400"
           />
-          {results.length > 0 && (
-            <div className="absolute top-full left-0 mt-1 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50 max-h-80 overflow-y-auto py-1">
-              {results.map((p) => (
-                <div key={p.id} onMouseDown={() => jumpTo(p)}>
-                  <PersonChipButton p={p} />
-                </div>
-              ))}
-            </div>
-          )}
-          {query.trim() && results.length === 0 && (
-            <div className="absolute top-full left-0 mt-1 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50 px-3 py-2 text-sm text-gray-400">
-              No one matches "{query.trim()}"
-            </div>
-          )}
+          {query.trim() && (() => {
+            // fixed positioning: the toolbar scrolls horizontally on mobile,
+            // so an absolutely-positioned dropdown inside it would be clipped
+            const r = searchInputRef.current?.getBoundingClientRect();
+            const style = {
+              position: "fixed",
+              top: (r?.bottom ?? 48) + 6,
+              left: Math.max(8, Math.min(r?.left ?? 8, window.innerWidth - 272)),
+            };
+            return results.length > 0 ? (
+              <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50 max-h-80 overflow-y-auto py-1">
+                {results.map((p) => (
+                  <div key={p.id} onMouseDown={() => jumpTo(p)}>
+                    <PersonChipButton p={p} />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50 px-3 py-2 text-sm text-gray-400">
+                No one matches "{query.trim()}"
+              </div>
+            );
+          })()}
         </div>
         <div className="flex-1" />
         {!person && (
