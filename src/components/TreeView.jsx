@@ -20,8 +20,8 @@ export default function TreeView({ user }) {
   const [loadError, setLoadError] = useState("");
   const [saveState, setSaveState] = useState("saved"); // saved | saving | error
   const [collapsed, setCollapsed] = useState(() => new Set());
-  const [zoom, setZoom] = useState(0.9);
-  const [pan, setPan] = useState({ x: 30, y: 20 });
+  const [view, setView] = useState({ x: 30, y: 20, z: 0.9 }); // pan + zoom, updated atomically
+  const fittedRef = useRef(false);
   const [modal, setModal] = useState(null);
   const [showShare, setShowShare] = useState(false);
   const dragRef = useRef(null);
@@ -69,20 +69,53 @@ export default function TreeView({ user }) {
   const layout = useMemo(() => (tree ? buildLayout(tree, collapsed) : null), [tree, collapsed]);
 
   /* ---------- pan & zoom ---------- */
+  const ZMIN = 0.15, ZMAX = 2.5;
+
+  // zoom keeping the given canvas point fixed (maps-style)
+  const zoomAt = (cx, cy, factor) =>
+    setView((v) => {
+      const z = Math.min(ZMAX, Math.max(ZMIN, v.z * factor));
+      const wx = (cx - v.x) / v.z, wy = (cy - v.y) / v.z;
+      return { z, x: cx - wx * z, y: cy - wy * z };
+    });
+
+  const zoomButtons = (factor) => {
+    const el = canvasRef.current; if (!el) return;
+    const r = el.getBoundingClientRect();
+    zoomAt(r.width / 2, r.height / 2, factor);
+  };
+
+  const fitView = () => {
+    const el = canvasRef.current; if (!el || !layout) return;
+    const r = el.getBoundingClientRect();
+    const z = Math.min(ZMAX, Math.max(ZMIN, Math.min(r.width / layout.w, r.height / layout.h, 1)));
+    setView({ z, x: (r.width - layout.w * z) / 2, y: Math.max(10, (r.height - layout.h * z) / 2) });
+  };
+
+  // fit once each time a tree opens
+  useEffect(() => { fittedRef.current = false; }, [id]);
+  useEffect(() => {
+    if (!fittedRef.current && layout && !person && canvasRef.current) {
+      fitView();
+      fittedRef.current = true;
+    }
+  });
+
   useEffect(() => {
     const el = canvasRef.current; if (!el) return;
     const onWheel = (e) => {
       e.preventDefault();
-      setZoom((z) => Math.min(2, Math.max(0.25, z * (e.deltaY > 0 ? 0.92 : 1.08))));
+      const rect = el.getBoundingClientRect();
+      zoomAt(e.clientX - rect.left, e.clientY - rect.top, e.deltaY > 0 ? 0.9 : 1.1);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, [selected, tree === null]);
 
-  const onMouseDown = (e) => { dragRef.current = { sx: e.clientX, sy: e.clientY, px: pan.x, py: pan.y }; };
+  const onMouseDown = (e) => { dragRef.current = { sx: e.clientX, sy: e.clientY, px: view.x, py: view.y }; };
   const onMouseMove = (e) => {
     const d = dragRef.current; if (!d) return;
-    setPan({ x: d.px + (e.clientX - d.sx), y: d.py + (e.clientY - d.sy) });
+    setView((v) => ({ ...v, x: d.px + (e.clientX - d.sx), y: d.py + (e.clientY - d.sy) }));
   };
   const onMouseUp = () => { dragRef.current = null; };
 
@@ -211,10 +244,10 @@ export default function TreeView({ user }) {
         <div className="flex-1" />
         {!person && (
           <div className="flex items-center gap-1 mr-2">
-            <button title="Zoom out" onClick={() => setZoom((z) => Math.max(0.25, z - 0.12))} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"><ZoomOut size={16} /></button>
-            <span className="text-xs text-gray-500 w-10 text-center">{Math.round(zoom * 100)}%</span>
-            <button title="Zoom in" onClick={() => setZoom((z) => Math.min(2, z + 0.12))} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"><ZoomIn size={16} /></button>
-            <button title="Reset view" onClick={() => { setZoom(0.9); setPan({ x: 30, y: 20 }); }} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"><Maximize2 size={15} /></button>
+            <button title="Zoom out" onClick={() => zoomButtons(0.85)} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"><ZoomOut size={16} /></button>
+            <span className="text-xs text-gray-500 w-10 text-center">{Math.round(view.z * 100)}%</span>
+            <button title="Zoom in" onClick={() => zoomButtons(1.18)} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"><ZoomIn size={16} /></button>
+            <button title="Fit tree to screen" onClick={fitView} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"><Maximize2 size={15} /></button>
           </div>
         )}
         {role === "owner" && (
@@ -253,7 +286,7 @@ export default function TreeView({ user }) {
                 )}
               </div>
             ) : (
-              <div style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "0 0", width: layout.w, height: layout.h, position: "relative" }}>
+              <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, transformOrigin: "0 0", width: layout.w, height: layout.h, position: "relative" }}>
                 <svg width={layout.w} height={layout.h} className="absolute top-0 left-0 pointer-events-none">
                   {layout.links.map((l, i) => (
                     <polyline key={i} points={l.pts.map((p) => p.join(",")).join(" ")} fill="none"
