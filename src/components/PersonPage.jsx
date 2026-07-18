@@ -61,7 +61,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
         </button>
 
         {/* Header card */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6 mb-4 flex items-start gap-5">
+        <div className="bg-white rounded-xl border border-gray-200 p-6 mb-4 flex flex-col sm:flex-row items-center sm:items-start gap-5">
           <div className="relative flex-shrink-0">
             <Avatar p={person} size={96} text="text-2xl" />
             {canEdit && (
@@ -103,7 +103,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
 
         {editing ? (
           <Section title="Edit details">
-            <div className="grid grid-cols-2 gap-x-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
               <Field label="First name"><TInput value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} /></Field>
               <Field label="Last name"><TInput value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
               <Field label="Gender">
@@ -143,7 +143,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
               )}
             </Section>
             <Section title="Details">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Info label="Born" value={[person.birthDate, person.birthPlace].filter(Boolean).join(" · ")} />
                 <Info label="Died" value={[person.deathDate, person.causeOfDeath].filter(Boolean).join(" · ")} />
                 <Info label="Occupation" value={person.occupation} />
@@ -158,7 +158,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
 
         {/* Family */}
         <Section title="Family">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
             {parents.length > 0 && (
               <div>
                 <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Parents</h4>
@@ -179,13 +179,13 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
                 const otherId = u.partners.find((q) => q !== person.id);
                 const other = otherId ? tree.people[otherId] : null;
                 return (
-                  <div key={u.id} className="mb-2 border border-gray-100 rounded-lg p-2 flex items-center gap-2">
-                    <div className="flex-1 min-w-0">
+                  <div key={u.id} className="mb-2 border border-gray-100 rounded-lg p-2 flex flex-wrap items-center gap-2">
+                    <div className="flex-1 min-w-48">
                       {other ? <PersonChipButton p={other} onClick={() => onSelect(other.id)} sub={statusLabel[u.status] + (u.marriageDate ? ` · m. ${yr(u.marriageDate)}` : "")} />
                         : <div className="text-sm text-gray-400 px-2 py-1">Unknown partner</div>}
                     </div>
                     {canEdit && (
-                      <div className="flex gap-2 w-64 flex-shrink-0">
+                      <div className="flex gap-2 w-full sm:w-64 sm:flex-shrink-0">
                         <TSelect value={u.status} onChange={(e) => updateUnion(u.id, { status: e.target.value })}>
                           <option value="married">Married</option><option value="partner">Partners</option>
                           <option value="divorced">Divorced</option><option value="widowed">Widowed</option>
@@ -201,7 +201,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           {childCount > 0 && (
             <div className="mt-4">
               <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Children</h4>
-              <div className="grid grid-cols-2 gap-x-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
                 {myUnions.map((u) =>
                   u.children.map((c) => {
                     const kid = tree.people[c.personId]; if (!kid) return null;

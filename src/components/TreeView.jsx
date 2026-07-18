@@ -22,6 +22,8 @@ export default function TreeView({ user }) {
   const [collapsed, setCollapsed] = useState(() => new Set());
   const [view, setView] = useState({ x: 30, y: 20, z: 0.9 }); // pan + zoom, updated atomically
   const fittedRef = useRef(false);
+  const viewRef = useRef(view);
+  useEffect(() => { viewRef.current = view; });
   const [modal, setModal] = useState(null);
   const [showShare, setShowShare] = useState(false);
   const dragRef = useRef(null);
@@ -110,6 +112,53 @@ export default function TreeView({ user }) {
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
+  }, [selected, tree === null]);
+
+  // touch: one finger pans, two fingers pinch-zoom (anchored at the pinch midpoint)
+  useEffect(() => {
+    const el = canvasRef.current; if (!el) return;
+    let touch = null;
+    const start = (e) => {
+      const ts = e.touches;
+      if (ts.length === 1) {
+        const v = viewRef.current;
+        touch = { mode: "pan", sx: ts[0].clientX, sy: ts[0].clientY, px: v.x, py: v.y };
+      } else if (ts.length === 2) {
+        const rect = el.getBoundingClientRect();
+        const mx = (ts[0].clientX + ts[1].clientX) / 2 - rect.left;
+        const my = (ts[0].clientY + ts[1].clientY) / 2 - rect.top;
+        const d = Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
+        const v = viewRef.current;
+        touch = { mode: "pinch", d0: d || 1, z0: v.z, wx: (mx - v.x) / v.z, wy: (my - v.y) / v.z };
+      }
+    };
+    const move = (e) => {
+      if (!touch) return;
+      e.preventDefault();
+      const ts = e.touches;
+      if (touch.mode === "pan" && ts.length === 1) {
+        const t = touch;
+        setView((v) => ({ ...v, x: t.px + ts[0].clientX - t.sx, y: t.py + ts[0].clientY - t.sy }));
+      } else if (touch.mode === "pinch" && ts.length === 2) {
+        const rect = el.getBoundingClientRect();
+        const mx = (ts[0].clientX + ts[1].clientX) / 2 - rect.left;
+        const my = (ts[0].clientY + ts[1].clientY) / 2 - rect.top;
+        const d = Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
+        const z = Math.min(ZMAX, Math.max(ZMIN, touch.z0 * (d / touch.d0)));
+        setView({ z, x: mx - touch.wx * z, y: my - touch.wy * z });
+      }
+    };
+    const end = (e) => { if (e.touches.length === 0) touch = null; else start(e); };
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", end);
+    return () => {
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+    };
   }, [selected, tree === null]);
 
   const onMouseDown = (e) => { dragRef.current = { sx: e.clientX, sy: e.clientY, px: view.x, py: view.y }; };
@@ -225,15 +274,15 @@ export default function TreeView({ user }) {
   return (
     <div className="h-screen flex flex-col bg-gray-100 overflow-hidden">
       {/* Toolbar */}
-      <div className="flex items-center gap-3 px-4 py-2.5 bg-white border-b border-gray-200 z-10">
-        <button onClick={() => navigate("/")} className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900"><ChevronLeft size={17} /> Trees</button>
+      <div className="flex items-center gap-1.5 sm:gap-3 px-2 sm:px-4 py-2.5 bg-white border-b border-gray-200 z-10">
+        <button onClick={() => navigate("/")} className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 flex-shrink-0"><ChevronLeft size={17} /><span className="hidden sm:inline"> Trees</span></button>
         <input
           value={tree.name}
           readOnly={!canEdit}
           onChange={(e) => updateTree((t) => ({ ...t, name: e.target.value }))}
-          className="font-semibold text-gray-800 bg-transparent border border-transparent hover:border-gray-300 focus:border-blue-400 rounded px-2 py-0.5 focus:outline-none"
+          className="font-semibold text-gray-800 bg-transparent border border-transparent hover:border-gray-300 focus:border-blue-400 rounded px-2 py-0.5 focus:outline-none min-w-0 w-28 sm:w-64"
         />
-        <span className="text-xs text-gray-400">{Object.keys(tree.people).length} people</span>
+        <span className="text-xs text-gray-400 hidden sm:inline">{Object.keys(tree.people).length} people</span>
         {canEdit ? (
           <span className={`text-xs ${saveState === "error" ? "text-red-500" : "text-gray-400"}`}>
             {saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
@@ -251,15 +300,15 @@ export default function TreeView({ user }) {
           </div>
         )}
         {role === "owner" && (
-          <button onClick={() => setShowShare(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700"><Share2 size={14} /> Share</button>
+          <button onClick={() => setShowShare(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700"><Share2 size={14} /><span className="hidden sm:inline"> Share</span></button>
         )}
         {canEdit && (
           <>
-            <button onClick={() => fileRef.current.click()} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Upload size={14} /> Import</button>
+            <button onClick={() => fileRef.current.click()} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Upload size={14} /><span className="hidden sm:inline"> Import</span></button>
             <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={importFile} />
           </>
         )}
-        <button onClick={exportTree} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Download size={14} /> Export</button>
+        <button onClick={exportTree} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Download size={14} /><span className="hidden sm:inline"> Export</span></button>
       </div>
 
       <div className="flex-1 flex overflow-hidden">
@@ -274,7 +323,7 @@ export default function TreeView({ user }) {
             onPhotoUpload={handlePhotoUpload}
           />
         ) : (
-          <div ref={canvasRef} className="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing select-none"
+          <div ref={canvasRef} style={{ touchAction: "none" }} className="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing select-none"
             onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={() => (dragRef.current = null)}>
             {empty ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400">

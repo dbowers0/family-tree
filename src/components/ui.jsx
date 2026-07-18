@@ -27,8 +27,8 @@ export const TSelect = (props) => (
 );
 
 export const Modal = ({ title, onClose, children }) => (
-  <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onMouseDown={onClose}>
-    <div className="bg-white rounded-xl shadow-2xl w-96 max-h-full overflow-y-auto p-5" onMouseDown={(e) => e.stopPropagation()}>
+  <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onMouseDown={onClose}>
+    <div className="bg-white rounded-xl shadow-2xl w-96 max-w-full max-h-full overflow-y-auto p-5" onMouseDown={(e) => e.stopPropagation()}>
       <div className="flex items-center justify-between mb-4">
         <h3 className="font-semibold text-gray-800">{title}</h3>
         <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
