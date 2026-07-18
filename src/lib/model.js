@@ -12,10 +12,10 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 // Supabase free tier (~250 KB per 1200px photo). Raise after upgrading storage.
 export const MAX_SCRAPBOOK_PHOTOS = 30;
 
-export const PERSON_KEYS = ["firstName", "lastName", "gender", "birthDate", "birthPlace", "deathDate", "causeOfDeath", "occupation", "notes", "bio", "photo", "gallery"];
+export const PERSON_KEYS = ["firstName", "lastName", "gender", "birthDate", "birthPlace", "deathDate", "causeOfDeath", "burialPlace", "occupation", "notes", "bio", "photo", "gallery"];
 
 export const newPerson = (f = {}) => {
-  const p = { id: uid(), firstName: "", lastName: "", gender: "female", birthDate: "", birthPlace: "", deathDate: "", causeOfDeath: "", occupation: "", notes: "", bio: "", photo: "", gallery: [] };
+  const p = { id: uid(), firstName: "", lastName: "", gender: "female", birthDate: "", birthPlace: "", deathDate: "", causeOfDeath: "", burialPlace: "", occupation: "", notes: "", bio: "", photo: "", gallery: [] };
   PERSON_KEYS.forEach((k) => { if (f[k] !== undefined) p[k] = f[k]; });
   return p;
 };

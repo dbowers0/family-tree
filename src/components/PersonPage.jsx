@@ -237,7 +237,8 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
               <Field label="Birth date"><TInput type="date" value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} /></Field>
               <Field label="Birthplace"><TInput value={form.birthPlace} onChange={(e) => setForm({ ...form, birthPlace: e.target.value })} /></Field>
               <Field label="Death date"><TInput type="date" value={form.deathDate} onChange={(e) => setForm({ ...form, deathDate: e.target.value })} /></Field>
-              {form.deathDate ? <Field label="Cause of death"><TInput value={form.causeOfDeath} onChange={(e) => setForm({ ...form, causeOfDeath: e.target.value })} /></Field> : <div />}
+              {form.deathDate ? <Field label="Cause of death"><TInput value={form.causeOfDeath ?? ""} onChange={(e) => setForm({ ...form, causeOfDeath: e.target.value })} /></Field> : <div />}
+              {form.deathDate ? <Field label="Burial place"><TInput value={form.burialPlace ?? ""} onChange={(e) => setForm({ ...form, burialPlace: e.target.value })} placeholder="Cemetery, city…" /></Field> : null}
             </div>
             <Field label="About (blurb / life story)">
               <textarea value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} rows={5}
@@ -268,6 +269,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Info label="Born" value={[person.birthDate, person.birthPlace].filter(Boolean).join(" · ")} />
                 <Info label="Died" value={[person.deathDate, person.causeOfDeath].filter(Boolean).join(" · ")} />
+                <Info label="Buried" value={person.burialPlace} />
                 <Info label="Occupation" value={person.occupation} />
                 <Info label="Notes" value={person.notes} />
               </div>
