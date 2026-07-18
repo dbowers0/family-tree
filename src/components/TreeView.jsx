@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, Download, Upload, ChevronLeft, Users, ZoomIn, ZoomOut,
-  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search,
+  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X,
 } from "lucide-react";
 import * as api from "../lib/api";
 import { supabase } from "../lib/supabase";
@@ -30,10 +30,16 @@ export default function TreeView({ user }) {
   const [query, setQuery] = useState("");
   const [focusId, setFocusId] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
+  const [undoState, setUndoState] = useState(null); // {name, people, unions}
   const dragRef = useRef(null);
   const canvasRef = useRef(null);
   const fileRef = useRef();
   const loadedRef = useRef(false); // suppress autosave on initial load
+  const suppressSaveRef = useRef(false); // suppress autosave for server-originated updates
+  const saveStateRef = useRef("saved");
+  const editSeqRef = useRef(0); // bumps on every local edit; lets async refreshes detect they're stale
+  const undoTimerRef = useRef(null);
+  useEffect(() => { saveStateRef.current = saveState; }, [saveState]);
 
   const canEdit = role === "owner" || role === "editor";
   const selected = searchParams.get("p");
@@ -60,6 +66,7 @@ export default function TreeView({ user }) {
   useEffect(() => {
     if (!tree || !canEdit) return;
     if (!loadedRef.current) { loadedRef.current = true; return; }
+    if (suppressSaveRef.current) { suppressSaveRef.current = false; return; } // change came from the server
     setSaveState("saving");
     const t = setTimeout(async () => {
       try {
@@ -70,7 +77,38 @@ export default function TreeView({ user }) {
     return () => clearTimeout(t);
   }, [tree, canEdit]);
 
-  const updateTree = (fn) => { if (canEdit) setTree((t) => fn(t)); };
+  const updateTree = (fn) => { if (canEdit) { editSeqRef.current++; setTree((t) => fn(t)); } };
+
+  /* ---------- refresh when the tab regains focus ----------
+     Kills the stale-tab hazard: if someone else edited the tree while this
+     tab was in the background, pull their version before we can overwrite it.
+     Skipped when local edits are still unsaved. */
+  useEffect(() => {
+    const refresh = async () => {
+      if (document.visibilityState !== "visible") return;
+      if (!loadedRef.current) return;
+      if (saveStateRef.current !== "saved") return; // don't clobber unsaved local edits
+      const seqAtFetch = editSeqRef.current;
+      try {
+        const row = await api.getTree(id);
+        setTree((t) => {
+          if (!t) return t;
+          if (editSeqRef.current !== seqAtFetch) return t; // user edited while we fetched — stand down
+          const local = JSON.stringify({ n: t.name, p: t.people, u: t.unions });
+          const remote = JSON.stringify({ n: row.name, p: row.data.people ?? {}, u: row.data.unions ?? [] });
+          if (local === remote) return t;
+          suppressSaveRef.current = true; // server-originated: don't save it back
+          return { ...t, name: row.name, people: row.data.people ?? {}, unions: row.data.unions ?? [] };
+        });
+      } catch { /* offline or revoked — the next edit will surface an error */ }
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [id]);
 
   const layout = useMemo(() => (tree ? buildLayout(tree, collapsed) : null), [tree, collapsed]);
 
@@ -258,6 +296,8 @@ export default function TreeView({ user }) {
   };
 
   const removePerson = (pid) => {
+    const name = fullName(tree.people[pid] || {});
+    const snapshot = { name, people: tree.people, unions: tree.unions };
     updateTree((t) => {
       const people = { ...t.people }; delete people[pid];
       const unions = t.unions
@@ -267,6 +307,16 @@ export default function TreeView({ user }) {
       return { ...t, people, unions };
     });
     setSelected(null); setModal(null);
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoState(snapshot);
+    undoTimerRef.current = setTimeout(() => setUndoState(null), 10000);
+  };
+
+  const undoRemove = () => {
+    if (!undoState) return;
+    updateTree((t) => ({ ...t, people: undoState.people, unions: undoState.unions }));
+    setUndoState(null);
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
   };
 
   const updatePerson = (pid, fields) => updateTree((t) => ({ ...t, people: { ...t.people, [pid]: { ...t.people[pid], ...fields } } }));
@@ -473,6 +523,15 @@ export default function TreeView({ user }) {
           </div>
         )}
       </div>
+
+      {/* Undo toast */}
+      {undoState && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-gray-900 text-white rounded-full pl-4 pr-2 py-2 shadow-lg">
+          <span className="text-sm">Removed {undoState.name}</span>
+          <button onClick={undoRemove} className="text-sm font-semibold text-amber-300 hover:text-amber-200 px-2">Undo</button>
+          <button onClick={() => setUndoState(null)} className="p-1 text-gray-400 hover:text-white"><X size={14} /></button>
+        </div>
+      )}
 
       {/* Modals */}
       {showShare && <ShareModal treeId={tree.id} user={user} onClose={() => setShowShare(false)} />}
