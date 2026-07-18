@@ -2,12 +2,12 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, Download, Upload, ChevronLeft, Users, ZoomIn, ZoomOut,
-  Maximize2, ChevronDown, ChevronUp, Share2, Eye,
+  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search,
 } from "lucide-react";
 import * as api from "../lib/api";
 import { buildLayout, CW, CH } from "../lib/layout";
 import { uid, newPerson, fullName, lifespan, countDescendants, blankPersonForm } from "../lib/model";
-import { Avatar, ringColor, Modal, PersonModalForm, AddChildForm, AddParentsForm } from "./ui";
+import { Avatar, ringColor, Modal, PersonModalForm, AddChildForm, AddParentsForm, PersonChipButton } from "./ui";
 import PersonPage from "./PersonPage";
 import ShareModal from "./ShareModal";
 
@@ -26,6 +26,9 @@ export default function TreeView({ user }) {
   useEffect(() => { viewRef.current = view; });
   const [modal, setModal] = useState(null);
   const [showShare, setShowShare] = useState(false);
+  const [query, setQuery] = useState("");
+  const [focusId, setFocusId] = useState(null);
+  const [highlightId, setHighlightId] = useState(null);
   const dragRef = useRef(null);
   const canvasRef = useRef(null);
   const fileRef = useRef();
@@ -170,6 +173,51 @@ export default function TreeView({ user }) {
 
   const toggleCollapse = (pid) => setCollapsed((s) => { const n = new Set(s); n.has(pid) ? n.delete(pid) : n.add(pid); return n; });
 
+  /* ---------- find person ---------- */
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q || !tree) return [];
+    return Object.values(tree.people)
+      .filter((p) => fullName(p).toLowerCase().includes(q))
+      .sort((a, b) => fullName(a).localeCompare(fullName(b)))
+      .slice(0, 8);
+  }, [query, tree]);
+
+  const jumpTo = (p) => {
+    setQuery("");
+    setSelected(null); // leave any profile page, back to the canvas
+    // expand every collapsed ancestor so the person is actually rendered
+    setCollapsed((s) => {
+      const n = new Set(s);
+      let cur = p.id;
+      const guard = new Set();
+      for (;;) {
+        const u = tree.unions.find((x) => x.children.some((c) => c.personId === cur));
+        if (!u) break;
+        u.partners.forEach((q2) => n.delete(q2));
+        const parent = u.partners[0];
+        if (!parent || guard.has(parent)) break;
+        guard.add(parent);
+        cur = parent;
+      }
+      return n;
+    });
+    setFocusId(p.id);
+  };
+
+  useEffect(() => {
+    if (!focusId || !layout || person) return;
+    const n = layout.nodes.find((q) => q.id === focusId);
+    const el = canvasRef.current;
+    setFocusId(null);
+    if (!n || !el) return;
+    const r = el.getBoundingClientRect();
+    const z = Math.min(1, Math.max(0.7, viewRef.current.z));
+    setView({ z, x: r.width / 2 - (n.x + CW / 2) * z, y: r.height / 2.5 - n.y * z });
+    setHighlightId(n.id);
+    setTimeout(() => setHighlightId(null), 2200);
+  }, [focusId, layout, person]);
+
   /* ---------- mutations ---------- */
   const addSpouse = (pid, form) => {
     const sp = newPerson(form);
@@ -290,6 +338,30 @@ export default function TreeView({ user }) {
         ) : (
           <span className="flex items-center gap-1 text-xs text-amber-600 bg-amber-50 rounded-full px-2 py-0.5"><Eye size={11} /> View only</span>
         )}
+        <div className="relative min-w-0 flex-shrink">
+          <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onBlur={() => setTimeout(() => setQuery(""), 200)}
+            placeholder="Find person…"
+            className="pl-7 pr-2 py-1.5 text-sm border border-gray-300 rounded-lg w-32 sm:w-52 focus:outline-none focus:ring-2 focus:ring-blue-400"
+          />
+          {results.length > 0 && (
+            <div className="absolute top-full left-0 mt-1 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50 max-h-80 overflow-y-auto py-1">
+              {results.map((p) => (
+                <div key={p.id} onMouseDown={() => jumpTo(p)}>
+                  <PersonChipButton p={p} />
+                </div>
+              ))}
+            </div>
+          )}
+          {query.trim() && results.length === 0 && (
+            <div className="absolute top-full left-0 mt-1 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50 px-3 py-2 text-sm text-gray-400">
+              No one matches "{query.trim()}"
+            </div>
+          )}
+        </div>
         <div className="flex-1" />
         {!person && (
           <div className="flex items-center gap-1 mr-2">
@@ -364,7 +436,9 @@ export default function TreeView({ user }) {
                       onMouseDown={(e) => e.stopPropagation()}
                       onClick={() => setSelected(n.id)}
                       style={{ position: "absolute", left: n.x, top: n.y, width: CW, height: CH }}
-                      className="bg-white rounded-xl border-2 border-gray-200 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-blue-300 px-2 pt-3 pb-1.5 flex flex-col items-center text-center">
+                      className={`bg-white rounded-xl border-2 shadow-sm cursor-pointer transition-all hover:shadow-md px-2 pt-3 pb-1.5 flex flex-col items-center text-center ${
+                        highlightId === n.id ? "border-amber-400 ring-4 ring-amber-200" : "border-gray-200 hover:border-blue-300"
+                      }`}>
                       <Avatar p={p} size={56} text="text-lg" className={`ring-2 ring-offset-2 ${ringColor(p.gender)}`} />
                       <div className="mt-2 w-full text-sm font-semibold text-gray-800 leading-tight line-clamp-2 break-words">{fullName(p)}</div>
                       <div className="text-xs text-gray-500 mt-0.5">{lifespan(p)}</div>
