@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
-  Plus, Trash2, Download, Upload, ChevronLeft, Users, ZoomIn, ZoomOut,
+  Plus, Trash2, Download, Upload, ChevronLeft, Users,
   Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X,
 } from "lucide-react";
 import * as api from "../lib/api";
@@ -122,12 +122,6 @@ export default function TreeView({ user }) {
       const wx = (cx - v.x) / v.z, wy = (cy - v.y) / v.z;
       return { z, x: cx - wx * z, y: cy - wy * z };
     });
-
-  const zoomButtons = (factor) => {
-    const el = canvasRef.current; if (!el) return;
-    const r = el.getBoundingClientRect();
-    zoomAt(r.width / 2, r.height / 2, factor);
-  };
 
   const fitView = () => {
     const el = canvasRef.current; if (!el || !layout) return;
@@ -429,12 +423,7 @@ export default function TreeView({ user }) {
         </div>
         <div className="flex-1" />
         {!person && (
-          <div className="flex items-center gap-1 mr-2">
-            <button title="Zoom out" onClick={() => zoomButtons(0.85)} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"><ZoomOut size={16} /></button>
-            <span className="text-xs text-gray-500 w-10 text-center">{Math.round(view.z * 100)}%</span>
-            <button title="Zoom in" onClick={() => zoomButtons(1.18)} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"><ZoomIn size={16} /></button>
-            <button title="Fit tree to screen" onClick={fitView} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"><Maximize2 size={15} /></button>
-          </div>
+          <button title="Fit tree to screen" onClick={fitView} className="p-1.5 mr-1 text-gray-500 hover:bg-gray-100 rounded"><Maximize2 size={15} /></button>
         )}
         {role === "owner" && (
           <button onClick={() => setShowShare(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700"><Share2 size={14} /><span className="hidden sm:inline"> Share</span></button>
