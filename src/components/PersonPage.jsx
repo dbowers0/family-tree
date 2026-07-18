@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
-import { ChevronLeft, Pencil, Camera, Heart, Baby, ArrowUp, Trash2 } from "lucide-react";
-import { fullName, lifespan, yr, relBadge, statusLabel, downscalePhoto } from "../lib/model";
+import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X } from "lucide-react";
+import { uid, fullName, lifespan, yr, relBadge, statusLabel, downscalePhoto } from "../lib/model";
 import { Avatar, Field, TInput, TSelect, PersonChipButton } from "./ui";
 
 // Defined at module scope — defining these inside PersonPage would recreate
@@ -22,12 +22,41 @@ const Section = ({ title, right, children }) => (
   </div>
 );
 
-export default function PersonPage({ person, tree, canEdit, onBack, onSelect, updatePerson, updateUnion, openModal, onPhotoUpload }) {
+export default function PersonPage({ person, tree, canEdit, onBack, onSelect, updatePerson, updateUnion, openModal, onPhotoUpload, onGalleryUpload }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(person);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoErr, setPhotoErr] = useState("");
   const photoRef = useRef();
+  // scrapbook — albums of photos grouped under a title
+  const galleryInputRef = useRef();
+  const addToAlbumRef = useRef();
+  const [memFiles, setMemFiles] = useState(null); // [{blob, url}] staged for a new album
+  const [memTitle, setMemTitle] = useState("");
+  const [memDate, setMemDate] = useState("");
+  const [memBusy, setMemBusy] = useState(false);
+  const [memErr, setMemErr] = useState("");
+  const [viewer, setViewer] = useState(null); // {albumId, index}
+  // migrate old single-photo memories ({url, caption}) into album shape,
+  // merging old items that share the same caption into one album
+  const albums = (() => {
+    const out = [];
+    const byTitle = {};
+    for (const g of person.gallery ?? []) {
+      if (g.photos) { out.push(g); continue; }
+      const title = (g.caption || "").trim();
+      if (title && byTitle[title]) {
+        byTitle[title].photos.push({ id: g.id, url: g.url });
+        if (!byTitle[title].date && g.date) byTitle[title].date = g.date;
+      } else {
+        const album = { id: g.id, title, date: g.date || "", photos: [{ id: g.id, url: g.url }] };
+        out.push(album);
+        if (title) byTitle[title] = album;
+      }
+    }
+    return out;
+  })();
+  const viewerAlbum = viewer ? albums.find((a) => a.id === viewer.albumId) : null;
 
   const myUnions = tree.unions.filter((u) => u.partners.includes(person.id));
   const parentUnion = tree.unions.find((u) => u.children.some((c) => c.personId === person.id));
@@ -51,6 +80,80 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
       setPhotoErr("Photo upload failed — try again.");
     }
     setPhotoBusy(false);
+  };
+
+  const readFiles = async (fileList) => {
+    const out = [];
+    for (const f of Array.from(fileList)) {
+      const blob = await downscalePhoto(f, 1200);
+      out.push({ blob, url: URL.createObjectURL(blob) });
+    }
+    return out;
+  };
+
+  const uploadStaged = async (staged) => {
+    const photos = [];
+    for (const f of staged) {
+      const photoId = uid();
+      const url = await onGalleryUpload(person.id, photoId, f.blob);
+      photos.push({ id: photoId, url });
+      URL.revokeObjectURL(f.url);
+    }
+    return photos;
+  };
+
+  const onMemoryFiles = async (e) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = "";
+    if (!files.length) return;
+    setMemErr("");
+    try {
+      setMemFiles(await readFiles(files));
+      setMemTitle(""); setMemDate("");
+    } catch {
+      setMemErr("Couldn't read one of those images — use JPG or PNG. (iPhone HEIC photos may need to be shared as JPG.)");
+    }
+  };
+
+  const saveAlbum = async () => {
+    if (!memFiles?.length) return;
+    setMemBusy(true); setMemErr("");
+    try {
+      const photos = await uploadStaged(memFiles);
+      updatePerson(person.id, { gallery: [...albums, { id: uid(), title: memTitle.trim(), date: memDate, photos }] });
+      setMemFiles(null);
+    } catch {
+      setMemErr("Upload failed — check your connection and try again.");
+    }
+    setMemBusy(false);
+  };
+
+  const updateAlbum = (albumId, fields) =>
+    updatePerson(person.id, { gallery: albums.map((a) => (a.id === albumId ? { ...a, ...fields } : a)) });
+
+  const deleteAlbum = (albumId) => {
+    updatePerson(person.id, { gallery: albums.filter((a) => a.id !== albumId) });
+    setViewer(null);
+  };
+
+  const onAddToAlbum = async (e) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = "";
+    if (!files.length || !viewerAlbum) return;
+    setMemBusy(true);
+    try {
+      const photos = await uploadStaged(await readFiles(files));
+      updateAlbum(viewerAlbum.id, { photos: [...viewerAlbum.photos, ...photos] });
+    } catch { /* transient upload failure — user can retry */ }
+    setMemBusy(false);
+  };
+
+  const deleteCurrentPhoto = () => {
+    if (!viewer || !viewerAlbum) return;
+    const photos = viewerAlbum.photos.filter((_, i) => i !== viewer.index);
+    if (!photos.length) { deleteAlbum(viewer.albumId); return; }
+    updateAlbum(viewer.albumId, { photos });
+    setViewer({ ...viewer, index: Math.min(viewer.index, photos.length - 1) });
   };
 
   return (
@@ -156,6 +259,51 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           </>
         )}
 
+        {/* Scrapbook */}
+        <Section
+          title="Scrapbook"
+          right={canEdit && albums.length > 0 && (
+            <button onClick={() => galleryInputRef.current.click()}
+              className="flex items-center gap-1 text-xs text-blue-600 hover:underline">
+              <ImagePlus size={13} /> New album
+            </button>
+          )}
+        >
+          <input ref={galleryInputRef} type="file" accept="image/*" multiple className="hidden" onChange={onMemoryFiles} />
+          {memErr && <p className="text-xs text-red-500 mb-2">{memErr}</p>}
+          {albums.length === 0 ? (
+            <button
+              onClick={() => canEdit && galleryInputRef.current.click()}
+              disabled={!canEdit}
+              className="w-full border-2 border-dashed border-gray-200 rounded-xl py-10 px-6 text-center transition-colors enabled:hover:border-blue-300 enabled:hover:bg-blue-50 enabled:cursor-pointer">
+              <ImagePlus size={28} className="mx-auto text-gray-300 mb-2" />
+              <p className="text-sm text-gray-400">
+                {canEdit
+                  ? `Start ${person.firstName ? `${person.firstName}'s` : "the"} scrapbook — pick a few photos to create the first album.`
+                  : "No memories here yet."}
+              </p>
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {albums.map((a) => (
+                <button key={a.id} onClick={() => setViewer({ albumId: a.id, index: 0 })} className="group text-left">
+                  <div className="relative aspect-square rounded-xl overflow-hidden border border-gray-200 shadow-sm group-hover:shadow-md transition-shadow bg-gray-100">
+                    <img src={a.photos[0]?.url} alt={a.title || "Album"}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                    {a.photos.length > 1 && (
+                      <span className="absolute top-2 right-2 bg-black/60 text-white text-xs rounded-full px-2 py-0.5">{a.photos.length}</span>
+                    )}
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent px-2.5 pb-2 pt-8">
+                      <div className="text-white text-sm font-medium leading-tight line-clamp-2">{a.title || "Untitled"}</div>
+                      {a.date && <div className="text-white/70 text-xs mt-0.5">{yr(a.date)}</div>}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </Section>
+
         {/* Family */}
         <Section title="Family">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
@@ -230,6 +378,103 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           </div>
         )}
       </div>
+
+      {/* New-album dialog */}
+      {memFiles && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onMouseDown={() => !memBusy && setMemFiles(null)}>
+          <div className="bg-white rounded-xl shadow-2xl w-[28rem] max-w-full max-h-full overflow-y-auto p-5" onMouseDown={(e) => e.stopPropagation()}>
+            <h3 className="font-semibold text-gray-800 mb-3">New album — {memFiles.length} photo{memFiles.length !== 1 ? "s" : ""}</h3>
+            <div className="grid grid-cols-4 gap-1.5 mb-3">
+              {memFiles.slice(0, 8).map((f, i) => (
+                <img key={i} src={f.url} alt="" className="w-full aspect-square object-cover rounded-md border border-gray-200" />
+              ))}
+              {memFiles.length > 8 && (
+                <div className="w-full aspect-square rounded-md bg-gray-100 flex items-center justify-center text-sm text-gray-500">+{memFiles.length - 8}</div>
+              )}
+            </div>
+            <Field label="Album title">
+              <TInput value={memTitle} onChange={(e) => setMemTitle(e.target.value)} placeholder="Family reunion 2024…" autoFocus />
+            </Field>
+            <Field label="Date (optional)">
+              <TInput type="date" value={memDate} onChange={(e) => setMemDate(e.target.value)} />
+            </Field>
+            {memErr && <p className="text-xs text-red-500 mb-2">{memErr}</p>}
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setMemFiles(null)} disabled={memBusy} className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50">Cancel</button>
+              <button onClick={saveAlbum} disabled={memBusy} className="px-4 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
+                {memBusy ? "Uploading…" : "Create album"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Album viewer */}
+      {viewerAlbum && (() => {
+        const idx = Math.min(viewer.index, viewerAlbum.photos.length - 1);
+        const photo = viewerAlbum.photos[idx];
+        const many = viewerAlbum.photos.length > 1;
+        const go = (d) => setViewer({ ...viewer, index: (idx + d + viewerAlbum.photos.length) % viewerAlbum.photos.length });
+        return (
+          <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-3 sm:p-6" onMouseDown={() => setViewer(null)}>
+            <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-full overflow-y-auto p-4" onMouseDown={(e) => e.stopPropagation()}>
+              <div className="flex items-start justify-between gap-3 mb-3 px-1">
+                <div className="min-w-0 flex-1">
+                  {canEdit ? (
+                    <input key={viewerAlbum.id} defaultValue={viewerAlbum.title} placeholder="Album title…"
+                      onBlur={(e) => e.target.value !== viewerAlbum.title && updateAlbum(viewerAlbum.id, { title: e.target.value })}
+                      className="w-full font-semibold text-gray-800 bg-transparent border border-transparent hover:border-gray-300 focus:border-blue-400 rounded px-1 py-0.5 focus:outline-none" />
+                  ) : (
+                    <div className="font-semibold text-gray-800 px-1">{viewerAlbum.title || "Untitled"}</div>
+                  )}
+                  <div className="text-xs text-gray-400 px-1 mt-0.5">
+                    {[viewerAlbum.date, `${idx + 1} of ${viewerAlbum.photos.length}`].filter(Boolean).join(" · ")}
+                  </div>
+                </div>
+                <button onClick={() => setViewer(null)} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100 flex-shrink-0"><X size={18} /></button>
+              </div>
+
+              <div className="relative bg-gray-950 rounded-xl overflow-hidden">
+                <img src={photo.url} alt={viewerAlbum.title || "Photo"} className="w-full max-h-[60vh] object-contain" />
+                {many && (
+                  <>
+                    <button onClick={() => go(-1)} className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-2"><ChevronLeft size={18} /></button>
+                    <button onClick={() => go(1)} className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-2"><ChevronRight size={18} /></button>
+                  </>
+                )}
+              </div>
+
+              {many && (
+                <div className="flex gap-1.5 overflow-x-auto mt-2 pb-1">
+                  {viewerAlbum.photos.map((p, i) => (
+                    <button key={p.id} onClick={() => setViewer({ ...viewer, index: i })} className="flex-shrink-0">
+                      <img src={p.url} alt="" className={`w-14 h-14 object-cover rounded-md border-2 ${i === idx ? "border-blue-500" : "border-transparent opacity-70 hover:opacity-100"}`} />
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {canEdit && (
+                <div className="flex flex-wrap items-center gap-2 mt-3">
+                  <input ref={addToAlbumRef} type="file" accept="image/*" multiple className="hidden" onChange={onAddToAlbum} />
+                  <button onClick={() => addToAlbumRef.current.click()} disabled={memBusy}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700 disabled:opacity-50">
+                    <ImagePlus size={13} /> {memBusy ? "Uploading…" : "Add photos"}
+                  </button>
+                  <div className="flex-1" />
+                  <button onClick={deleteCurrentPhoto} className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-red-600 border border-red-200 rounded-lg hover:bg-red-50">
+                    <Trash2 size={13} /> Delete photo
+                  </button>
+                  <button onClick={() => window.confirm(`Delete the whole "${viewerAlbum.title || "Untitled"}" album?`) && deleteAlbum(viewerAlbum.id)}
+                    className="px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 rounded-lg">
+                    Delete album
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

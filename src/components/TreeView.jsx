@@ -350,6 +350,8 @@ export default function TreeView({ user }) {
     updatePerson(personId, { photo: url });
   };
 
+  const handleGalleryUpload = (personId, photoId, blob) => api.uploadGalleryPhoto(tree.id, personId, photoId, blob);
+
   /* ---------- render ---------- */
   if (loadError) {
     return (
@@ -458,6 +460,7 @@ export default function TreeView({ user }) {
             updateUnion={updateUnion}
             openModal={setModal}
             onPhotoUpload={handlePhotoUpload}
+            onGalleryUpload={handleGalleryUpload}
           />
         ) : (
           <div ref={canvasRef} style={{ touchAction: "none" }} className="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing select-none"

@@ -81,3 +81,15 @@ export async function uploadPhoto(treeId, personId, blob) {
   const { data } = supabase.storage.from("photos").getPublicUrl(path);
   return `${data.publicUrl}?v=${Date.now()}`; // cache-bust after replacements
 }
+
+export async function uploadGalleryPhoto(treeId, personId, photoId, blob) {
+  const path = `${treeId}/${personId}/gallery-${photoId}.jpg`;
+  const { error } = await supabase.storage.from("photos").upload(path, blob, {
+    upsert: true,
+    contentType: "image/jpeg",
+    cacheControl: "31536000", // gallery photos never change once uploaded
+  });
+  if (error) throw error;
+  const { data } = supabase.storage.from("photos").getPublicUrl(path);
+  return data.publicUrl;
+}
