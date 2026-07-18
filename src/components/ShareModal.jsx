@@ -3,7 +3,9 @@ import { Trash2, Link as LinkIcon, Check } from "lucide-react";
 import * as api from "../lib/api";
 import { Modal, TInput, TSelect } from "./ui";
 
-export default function ShareModal({ treeId, onClose }) {
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export default function ShareModal({ treeId, user, onClose }) {
   const [shares, setShares] = useState([]);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("viewer");
@@ -13,9 +15,16 @@ export default function ShareModal({ treeId, onClose }) {
   const load = () => api.listShares(treeId).then(setShares).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, [treeId]);
 
+  const valid = EMAIL_RE.test(email.trim());
+
   const add = async () => {
-    if (!email.trim()) return;
-    try { await api.addShare(treeId, email, role); setEmail(""); setErr(""); load(); }
+    const em = email.trim().toLowerCase();
+    if (!valid) { setErr("That doesn't look like a complete email address."); return; }
+    if (user && em === (user.email || "").toLowerCase()) {
+      setErr("That's your own email — as the owner you already have full access.");
+      return;
+    }
+    try { await api.addShare(treeId, em, role); setEmail(""); setErr(""); load(); }
     catch (e) { setErr(e.message); }
   };
 
@@ -32,7 +41,9 @@ export default function ShareModal({ treeId, onClose }) {
   return (
     <Modal title="Share this tree" onClose={onClose}>
       <p className="text-xs text-gray-500 mb-3">
-        People you add can open this tree at the same link after signing in with the email you enter here.
+        People you add can open this tree at this page's link. <b>They must sign in with the exact
+        email you enter here</b> — double-check for typos, since a misspelled address will leave
+        them locked out with no error on your side.
       </p>
       <div className="flex gap-2 mb-1">
         <div className="flex-1"><TInput type="email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} /></div>
@@ -43,7 +54,7 @@ export default function ShareModal({ treeId, onClose }) {
           </TSelect>
         </div>
       </div>
-      <button onClick={add} disabled={!email.trim()} className="w-full mt-2 px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40">Add person</button>
+      <button onClick={add} disabled={!valid} className="w-full mt-2 px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40">Add person</button>
       {err && <p className="text-xs text-red-600 mt-2">{err}</p>}
 
       {shares.length > 0 && (

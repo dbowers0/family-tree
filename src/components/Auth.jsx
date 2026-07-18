@@ -16,12 +16,31 @@ export default function Auth() {
     setBusy(true); setErr(""); setNotice("");
     if (mode === "signup") {
       const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
-      if (error) setErr(error.message);
-      else if (!data.session) setNotice("Account created — check your email to confirm, then sign in. (If you don't want confirmation emails, disable 'Confirm email' in Supabase.)");
+      if (error) {
+        if (/already registered/i.test(error.message)) {
+          setErr("An account with this email already exists — use Sign in instead.");
+          setMode("signin");
+        } else setErr(error.message);
+      } else if (!data.session) {
+        setNotice("Account created — check your email to confirm, then sign in.");
+      }
       // if a session exists, App detects it and signs the user straight in
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-      if (error) setErr(error.message === "Invalid login credentials" ? "Wrong email or password — or no account yet. Use Create account below." : error.message);
+      if (error) {
+        if (error.message === "Invalid login credentials") {
+          // figure out WHICH part was wrong for a friendlier message
+          const { data: exists, error: rpcErr } = await supabase.rpc("email_exists", { _email: email.trim() });
+          if (!rpcErr && exists === false) {
+            setErr("We don't have an account with that email yet — tap Create account below.");
+            setMode("signup");
+          } else if (!rpcErr && exists === true) {
+            setErr("That email has an account, but the password is wrong. Ask Darius to reset it if you've forgotten.");
+          } else {
+            setErr("Wrong email or password — or no account yet. Use Create account below.");
+          }
+        } else setErr(error.message);
+      }
     }
     setBusy(false);
   };

@@ -5,6 +5,7 @@ import {
   Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search,
 } from "lucide-react";
 import * as api from "../lib/api";
+import { supabase } from "../lib/supabase";
 import { buildLayout, CW, CH } from "../lib/layout";
 import { uid, newPerson, fullName, lifespan, countDescendants, blankPersonForm } from "../lib/model";
 import { Avatar, ringColor, Modal, PersonModalForm, AddChildForm, AddParentsForm, PersonChipButton } from "./ui";
@@ -50,7 +51,7 @@ export default function TreeView({ user }) {
         setRole(r);
         setTree({ id: row.id, name: row.name, owner_id: row.owner_id, people: row.data.people ?? {}, unions: row.data.unions ?? [] });
       } catch {
-        setLoadError("This tree doesn't exist or you don't have access to it. Ask the owner to share it with " + user.email + ".");
+        setLoadError(true);
       }
     })();
   }, [id, user]);
@@ -307,9 +308,23 @@ export default function TreeView({ user }) {
   /* ---------- render ---------- */
   if (loadError) {
     return (
-      <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center p-6 text-center">
-        <p className="text-gray-600 mb-4 max-w-md">{loadError}</p>
-        <button onClick={() => navigate("/")} className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700">Back to my trees</button>
+      <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center p-6">
+        <div className="bg-white border border-gray-200 rounded-xl p-6 max-w-md w-full text-center">
+          <h2 className="font-semibold text-gray-800 mb-2">Can't open this tree</h2>
+          <p className="text-sm text-gray-600 mb-3">
+            Either this tree no longer exists, or it hasn't been shared with{" "}
+            <b className="break-all">{user.email}</b> — the account you're signed in with.
+          </p>
+          <p className="text-xs text-gray-500 mb-5">
+            Access is tied to your exact email address. If the person who sent you this link
+            shared it with a different email of yours, sign out below and sign back in with that one.
+            Otherwise, ask them to open the tree → <b>Share</b> → add <b className="break-all">{user.email}</b>.
+          </p>
+          <div className="flex justify-center gap-2">
+            <button onClick={() => navigate("/")} className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700">My trees</button>
+            <button onClick={() => supabase.auth.signOut()} className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">Sign out & switch email</button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -460,7 +475,7 @@ export default function TreeView({ user }) {
       </div>
 
       {/* Modals */}
-      {showShare && <ShareModal treeId={tree.id} onClose={() => setShowShare(false)} />}
+      {showShare && <ShareModal treeId={tree.id} user={user} onClose={() => setShowShare(false)} />}
       {modal?.type === "firstPerson" && (
         <Modal title="Add first person" onClose={() => setModal(null)}>
           <PersonModalForm initial={blankPersonForm()} submitLabel="Add" onSubmit={addFirstPerson} />
