@@ -8,6 +8,10 @@
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
+// Per-person scrapbook photo cap. Keeps worst-case storage well inside the
+// Supabase free tier (~250 KB per 1200px photo). Raise after upgrading storage.
+export const MAX_SCRAPBOOK_PHOTOS = 30;
+
 export const PERSON_KEYS = ["firstName", "lastName", "gender", "birthDate", "birthPlace", "deathDate", "causeOfDeath", "occupation", "notes", "bio", "photo", "gallery"];
 
 export const newPerson = (f = {}) => {

@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X } from "lucide-react";
-import { uid, fullName, lifespan, yr, relBadge, statusLabel, downscalePhoto } from "../lib/model";
+import { uid, fullName, lifespan, yr, relBadge, statusLabel, downscalePhoto, MAX_SCRAPBOOK_PHOTOS } from "../lib/model";
 import { Avatar, Field, TInput, TSelect, PersonChipButton } from "./ui";
 
 // Defined at module scope — defining these inside PersonPage would recreate
@@ -57,6 +57,8 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
     return out;
   })();
   const viewerAlbum = viewer ? albums.find((a) => a.id === viewer.albumId) : null;
+  const photoCount = albums.reduce((n, a) => n + a.photos.length, 0);
+  const photosRemaining = MAX_SCRAPBOOK_PHOTOS - photoCount;
 
   const myUnions = tree.unions.filter((u) => u.partners.includes(person.id));
   const parentUnion = tree.unions.find((u) => u.children.some((c) => c.personId === person.id));
@@ -102,11 +104,25 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
     return photos;
   };
 
+  const capFiles = (files) => {
+    if (photosRemaining <= 0) {
+      setMemErr(`${person.firstName || "This person"}'s scrapbook is full (${MAX_SCRAPBOOK_PHOTOS} photos max) — delete some photos to make room.`);
+      return null;
+    }
+    if (files.length > photosRemaining) {
+      setMemErr(`Only ${photosRemaining} more photo${photosRemaining !== 1 ? "s" : ""} fit (limit is ${MAX_SCRAPBOOK_PHOTOS} per person) — keeping the first ${photosRemaining}.`);
+      return files.slice(0, photosRemaining);
+    }
+    return files;
+  };
+
   const onMemoryFiles = async (e) => {
-    const files = e.target.files ? Array.from(e.target.files) : [];
+    let files = e.target.files ? Array.from(e.target.files) : [];
     e.target.value = "";
     if (!files.length) return;
     setMemErr("");
+    files = capFiles(files);
+    if (!files) return;
     try {
       setMemFiles(await readFiles(files));
       setMemTitle(""); setMemDate("");
@@ -137,9 +153,12 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
   };
 
   const onAddToAlbum = async (e) => {
-    const files = e.target.files ? Array.from(e.target.files) : [];
+    let files = e.target.files ? Array.from(e.target.files) : [];
     e.target.value = "";
     if (!files.length || !viewerAlbum) return;
+    setMemErr("");
+    files = capFiles(files);
+    if (!files) { window.alert(`Scrapbook is full (${MAX_SCRAPBOOK_PHOTOS} photos max per person) — delete some photos to make room.`); return; }
     setMemBusy(true);
     try {
       const photos = await uploadStaged(await readFiles(files));
@@ -263,10 +282,15 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
         <Section
           title="Scrapbook"
           right={canEdit && albums.length > 0 && (
-            <button onClick={() => galleryInputRef.current.click()}
-              className="flex items-center gap-1 text-xs text-blue-600 hover:underline">
-              <ImagePlus size={13} /> New album
-            </button>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-gray-400">{photoCount}/{MAX_SCRAPBOOK_PHOTOS}</span>
+              {photosRemaining > 0 && (
+                <button onClick={() => galleryInputRef.current.click()}
+                  className="flex items-center gap-1 text-xs text-blue-600 hover:underline">
+                  <ImagePlus size={13} /> New album
+                </button>
+              )}
+            </div>
           )}
         >
           <input ref={galleryInputRef} type="file" accept="image/*" multiple className="hidden" onChange={onMemoryFiles} />
