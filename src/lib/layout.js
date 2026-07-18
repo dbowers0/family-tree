@@ -93,24 +93,61 @@ export const buildLayout = (data, collapsedSet) => {
   });
   Object.keys(people).forEach((pid) => { if (!placed.has(pid)) roots.push(buildStruct(pid)); });
 
-  const measure = (s) => {
+  /* ---- contour-based (tidy tree) measurement ----
+     Each subtree tracks its left/right silhouette per generation row, so a
+     deep-but-narrow branch can tuck in next to a wide-but-shallow one
+     instead of reserving a huge empty rectangle. */
+  const buildContours = (s) => {
     const n = 1 + s.spouses.length;
     s.unitW = n * CW + (n - 1) * SG;
-    let cw = 0, count = 0;
-    s.blocks.forEach((b) => b.kids.forEach((k) => { cw += measure(k); count++; }));
-    s.childW = count ? cw + (count - 1) * HG : 0;
-    s.width = Math.max(s.unitW, s.childW);
-    return s.width;
+    const kids = [];
+    s.blocks.forEach((b) => b.kids.forEach((k) => kids.push(k)));
+    s.kidsFlat = kids;
+    if (!kids.length) {
+      s.off = []; s.unitOff = 0;
+      s.contL = [0]; s.contR = [s.unitW];
+      return;
+    }
+    let mergedL = null, mergedR = null;
+    const offs = [];
+    kids.forEach((k, i) => {
+      buildContours(k);
+      if (i === 0) {
+        offs.push(0);
+        mergedL = k.contL.slice();
+        mergedR = k.contR.slice();
+      } else {
+        let shift = 0;
+        const depth = Math.min(mergedR.length, k.contL.length);
+        for (let d = 0; d < depth; d++) shift = Math.max(shift, mergedR[d] + HG - k.contL[d]);
+        offs.push(shift);
+        for (let d = 0; d < k.contR.length; d++) {
+          if (d < mergedR.length) {
+            mergedR[d] = Math.max(mergedR[d], k.contR[d] + shift);
+            mergedL[d] = Math.min(mergedL[d], k.contL[d] + shift);
+          } else {
+            mergedR.push(k.contR[d] + shift);
+            mergedL.push(k.contL[d] + shift);
+          }
+        }
+      }
+    });
+    s.off = offs;
+    const unitCenter = (k, o) => o + k.unitOff + k.unitW / 2;
+    const mid = (unitCenter(kids[0], offs[0]) + unitCenter(kids[kids.length - 1], offs[offs.length - 1])) / 2;
+    s.unitOff = mid - s.unitW / 2;
+    s.contL = [s.unitOff, ...mergedL];
+    s.contR = [s.unitOff + s.unitW, ...mergedR];
   };
-  roots.forEach(measure);
+  roots.forEach(buildContours);
 
   const nodes = [], links = [], marriages = [];
   const connectedUnions = new Set(); // unions that already have a visible connector
   let maxX = 0, maxY = 0;
 
-  const place = (s, x, depth) => {
+  const place = (s, originX, depth) => {
     const y = TOP + depth * (CH + VG);
-    const unitX = x + (s.width - s.unitW) / 2;
+    const unitX = originX + s.unitOff;
     const centers = {};
     const cardIds = [s.pid, ...s.spouses.map((sp) => sp.id)];
     cardIds.forEach((id, i) => {
@@ -138,11 +175,10 @@ export const buildLayout = (data, collapsedSet) => {
       }
     });
     s.centerX = centers[s.pid];
-    // children
-    let cx0 = x + (s.width - s.childW) / 2;
+    // children: place at contour offsets, then draw each union's rails
+    s.kidsFlat.forEach((k, i) => place(k, originX + s.off[i], depth + 1));
     s.blocks.forEach((b, bi) => {
-      const kidCenters = [];
-      b.kids.forEach((k) => { place(k, cx0, depth + 1); kidCenters.push(k.centerX); cx0 += k.width + HG; });
+      const kidCenters = b.kids.map((k) => k.centerX);
       // origin of the drop line: between the couple if they're adjacent,
       // otherwise under the involved card furthest from the anchor
       const idxs = b.union.partners.map((q) => cardIds.indexOf(q)).filter((i) => i >= 0).sort((a, b2) => a - b2);
@@ -165,7 +201,12 @@ export const buildLayout = (data, collapsedSet) => {
   };
 
   let rx = 30;
-  roots.forEach((r) => { place(r, rx, 0); rx += r.width + 80; });
+  roots.forEach((r) => {
+    const minL = Math.min(...r.contL);
+    const maxR = Math.max(...r.contR);
+    place(r, rx - minL, 0);
+    rx += (maxR - minL) + 80;
+  });
 
   // Final pass: any marriage that still has no connector (e.g. the multi-spouse
   // person married into the family, or the second spouse was placed elsewhere)
