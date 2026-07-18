@@ -4,13 +4,18 @@ import { supabase } from "./lib/supabase";
 import Auth from "./components/Auth";
 import Home from "./components/Home";
 import TreeView from "./components/TreeView";
+import ResetPassword from "./components/ResetPassword";
 
 export default function App() {
   const [session, setSession] = useState(undefined); // undefined = loading
+  const [recovery, setRecovery] = useState(false); // arrived via a password-reset link
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s);
+      if (event === "PASSWORD_RECOVERY") setRecovery(true);
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -18,6 +23,7 @@ export default function App() {
     return <div className="min-h-screen flex items-center justify-center text-gray-400">Loading…</div>;
   }
   if (!session) return <Auth />;
+  if (recovery) return <ResetPassword onDone={() => setRecovery(false)} />;
 
   return (
     <BrowserRouter>

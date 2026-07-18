@@ -14,7 +14,13 @@ export default function Auth() {
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setErr(""); setNotice("");
-    if (mode === "signup") {
+    if (mode === "forgot") {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: window.location.origin,
+      });
+      if (error) setErr(error.message);
+      else setNotice("Reset link sent — check your email, follow the link, and you'll be asked to choose a new password.");
+    } else if (mode === "signup") {
       const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
       if (error) {
         if (/already registered/i.test(error.message)) {
@@ -44,27 +50,37 @@ export default function Auth() {
         </div>
         <h1 className="text-xl font-bold text-gray-800 mb-1">Family Tree</h1>
         <p className="text-sm text-gray-500 mb-6">
-          {mode === "signin" ? "Sign in to see your family trees." : "Create an account — takes ten seconds."}
+          {mode === "signin" ? "Sign in to see your family trees."
+            : mode === "signup" ? "Create an account — takes ten seconds."
+            : "Enter your email and we'll send you a password-reset link."}
         </p>
         <form onSubmit={submit}>
           <Field label="Email address">
             <TInput type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoFocus />
           </Field>
-          <Field label={mode === "signup" ? "Choose a password (6+ characters)" : "Password"}>
-            <TInput type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)}
-              autoComplete={mode === "signup" ? "new-password" : "current-password"} />
-          </Field>
+          {mode !== "forgot" && (
+            <Field label={mode === "signup" ? "Choose a password (6+ characters)" : "Password"}>
+              <TInput type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)}
+                autoComplete={mode === "signup" ? "new-password" : "current-password"} />
+            </Field>
+          )}
           {err && <p className="text-sm text-red-600 mb-3">{err}</p>}
           {notice && <p className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3 mb-3">{notice}</p>}
-          <button type="submit" disabled={busy || !email.trim() || password.length < 6}
+          <button type="submit" disabled={busy || !email.trim() || (mode !== "forgot" && password.length < 6)}
             className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium disabled:opacity-50">
-            {busy ? "Working…" : mode === "signin" ? "Sign in" : "Create account"}
+            {busy ? "Working…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}
           </button>
         </form>
+        {mode === "signin" && (
+          <button onClick={() => { setMode("forgot"); setErr(""); setNotice(""); }}
+            className="w-full mt-3 text-sm text-gray-500 hover:underline">
+            Forgot password?
+          </button>
+        )}
         <button
           onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setErr(""); setNotice(""); }}
-          className="w-full mt-3 text-sm text-blue-600 hover:underline">
-          {mode === "signin" ? "New here? Create account" : "Already have an account? Sign in"}
+          className="w-full mt-2 text-sm text-blue-600 hover:underline">
+          {mode === "signin" ? "New here? Create account" : mode === "signup" ? "Already have an account? Sign in" : "Back to sign in"}
         </button>
       </div>
     </div>
