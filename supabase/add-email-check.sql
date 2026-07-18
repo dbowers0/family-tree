@@ -1,7 +1,7 @@
--- Adds a helper the sign-in screen uses to tell "no account with that email"
--- apart from "wrong password". Run once in the Supabase SQL Editor.
--- Note: this intentionally allows checking whether an email is registered,
--- which is a fine tradeoff for a private family app.
+-- Helper used by the Share modal to tell the owner whether the person they're
+-- sharing with has created an account yet. Run once in the Supabase SQL Editor.
+-- Only signed-in users can call it (not anonymous visitors), so it does not
+-- enable anonymous email enumeration. Safe to re-run.
 
 create or replace function public.email_exists(_email text)
 returns boolean
@@ -11,4 +11,5 @@ as $$
   select exists (select 1 from auth.users where lower(email) = lower(_email));
 $$;
 
-grant execute on function public.email_exists(text) to anon, authenticated;
+revoke execute on function public.email_exists(text) from anon, public;
+grant execute on function public.email_exists(text) to authenticated;

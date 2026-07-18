@@ -28,18 +28,9 @@ export default function Auth() {
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) {
-        if (error.message === "Invalid login credentials") {
-          // figure out WHICH part was wrong for a friendlier message
-          const { data: exists, error: rpcErr } = await supabase.rpc("email_exists", { _email: email.trim() });
-          if (!rpcErr && exists === false) {
-            setErr("We don't have an account with that email yet — tap Create account below.");
-            setMode("signup");
-          } else if (!rpcErr && exists === true) {
-            setErr("That email has an account, but the password is wrong. Ask Darius to reset it if you've forgotten.");
-          } else {
-            setErr("Wrong email or password — or no account yet. Use Create account below.");
-          }
-        } else setErr(error.message);
+        setErr(error.message === "Invalid login credentials"
+          ? "Invalid email or password. If you don't have an account yet, use Create account below."
+          : error.message);
       }
     }
     setBusy(false);

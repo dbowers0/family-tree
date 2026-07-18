@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Trash2, Link as LinkIcon, Check } from "lucide-react";
 import * as api from "../lib/api";
+import { supabase } from "../lib/supabase";
 import { Modal, TInput, TSelect } from "./ui";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -10,6 +11,7 @@ export default function ShareModal({ treeId, user, onClose }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("viewer");
   const [err, setErr] = useState("");
+  const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
 
   const load = () => api.listShares(treeId).then(setShares).catch((e) => setErr(e.message));
@@ -24,8 +26,15 @@ export default function ShareModal({ treeId, user, onClose }) {
       setErr("That's your own email — as the owner you already have full access.");
       return;
     }
-    try { await api.addShare(treeId, em, role); setEmail(""); setErr(""); load(); }
-    catch (e) { setErr(e.message); }
+    try {
+      await api.addShare(treeId, em, role);
+      setEmail(""); setErr(""); setNotice(""); load();
+      // let the owner know whether this person has an account yet
+      const { data: exists, error: rpcErr } = await supabase.rpc("email_exists", { _email: em });
+      if (!rpcErr && exists === false) {
+        setNotice(`${em} doesn't have an account yet. The share is saved — they'll see the tree as soon as they create an account with exactly that email. (If you expected them to have one, double-check the spelling.)`);
+      }
+    } catch (e) { setErr(e.message); }
   };
 
   const remove = async (em) => {
@@ -56,6 +65,7 @@ export default function ShareModal({ treeId, user, onClose }) {
       </div>
       <button onClick={add} disabled={!valid} className="w-full mt-2 px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40">Add person</button>
       {err && <p className="text-xs text-red-600 mt-2">{err}</p>}
+      {notice && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2.5 mt-2">{notice}</p>}
 
       {shares.length > 0 && (
         <div className="mt-4 border-t border-gray-100 pt-3">
