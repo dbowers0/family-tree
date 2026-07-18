@@ -6,6 +6,28 @@
 
 export const CW = 190, CH = 172, SG = 44, HG = 28, VG = 96, TOP = 30;
 
+/* Subset of the tree for "focus" mode: one person plus their parents,
+   spouses, and children. Siblings are intentionally left out — clicking a
+   parent refocuses on them, which reveals the siblings as their children. */
+export const focusSubset = (data, fid) => {
+  const people = {};
+  const unions = [];
+  const add = (pid) => { if (pid && data.people[pid]) people[pid] = data.people[pid]; };
+  add(fid);
+  const parentU = data.unions.find((u) => u.children.some((c) => c.personId === fid));
+  if (parentU) {
+    parentU.partners.forEach(add);
+    unions.push({ ...parentU, children: parentU.children.filter((c) => c.personId === fid) });
+  }
+  data.unions.forEach((u) => {
+    if (!u.partners.includes(fid)) return;
+    u.partners.forEach(add);
+    u.children.forEach((c) => add(c.personId));
+    unions.push({ ...u });
+  });
+  return { people, unions };
+};
+
 export const buildLayout = (data, collapsedSet) => {
   const { people, unions } = data;
   const childUnion = {};

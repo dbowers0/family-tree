@@ -2,11 +2,11 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, Download, Upload, ChevronLeft, Users,
-  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X,
+  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X, Network, Focus,
 } from "lucide-react";
 import * as api from "../lib/api";
 import { supabase } from "../lib/supabase";
-import { buildLayout, CW, CH } from "../lib/layout";
+import { buildLayout, focusSubset, CW, CH } from "../lib/layout";
 import { uid, newPerson, fullName, lifespan, countDescendants, blankPersonForm } from "../lib/model";
 import { Avatar, ringColor, Modal, PersonModalForm, AddChildForm, AddParentsForm, PersonChipButton } from "./ui";
 import PersonPage from "./PersonPage";
@@ -30,6 +30,9 @@ export default function TreeView({ user }) {
   const [query, setQuery] = useState("");
   const [focusId, setFocusId] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
+  const [mode, setMode] = useState("tree"); // "tree" = whole family | "focus" = one person + immediate family
+  const [centerId, setCenterId] = useState(null);
+  const [animating, setAnimating] = useState(false);
   const [undoState, setUndoState] = useState(null); // {name, people, unions}
   const dragRef = useRef(null);
   const canvasRef = useRef(null);
@@ -111,7 +114,13 @@ export default function TreeView({ user }) {
     };
   }, [id]);
 
-  const layout = useMemo(() => (tree ? buildLayout(tree, collapsed) : null), [tree, collapsed]);
+  const layout = useMemo(() => {
+    if (!tree) return null;
+    if (mode === "focus" && centerId && tree.people[centerId]) {
+      return buildLayout(focusSubset(tree, centerId), new Set());
+    }
+    return buildLayout(tree, collapsed);
+  }, [tree, collapsed, mode, centerId]);
 
   /* ---------- pan & zoom ---------- */
   const ZMIN = 0.15, ZMAX = 2.5;
@@ -207,6 +216,28 @@ export default function TreeView({ user }) {
 
   const toggleCollapse = (pid) => setCollapsed((s) => { const n = new Set(s); n.has(pid) ? n.delete(pid) : n.add(pid); return n; });
 
+  /* ---------- focus mode ---------- */
+  const enterFocus = () => {
+    const target =
+      (centerId && tree.people[centerId] && centerId) ||
+      (selected && tree.people[selected] && selected) ||
+      layout?.nodes.find((n) => n.anchor)?.id ||
+      Object.keys(tree.people)[0];
+    if (!target) return;
+    setCenterId(target);
+    setMode("focus");
+  };
+
+  // refit + animate whenever the view mode or focus person changes
+  useEffect(() => {
+    if (!tree) return;
+    fitView();
+    setAnimating(true);
+    const t = setTimeout(() => setAnimating(false), 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, centerId]);
+
   /* ---------- find person ---------- */
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -220,6 +251,7 @@ export default function TreeView({ user }) {
   const jumpTo = (p) => {
     setQuery("");
     setSelected(null); // leave any profile page, back to the canvas
+    if (mode === "focus") { setCenterId(p.id); return; }
     // expand every collapsed ancestor so the person is actually rendered
     setCollapsed((s) => {
       const n = new Set(s);
@@ -436,7 +468,19 @@ export default function TreeView({ user }) {
         </div>
         <div className="flex-1" />
         {!person && (
-          <button title="Fit tree to screen" onClick={fitView} className="p-1.5 mr-1 text-gray-500 hover:bg-gray-100 rounded"><Maximize2 size={15} /></button>
+          <>
+            <div className="flex rounded-lg border border-gray-300 overflow-hidden mr-1">
+              <button onClick={() => setMode("tree")} title="Whole family"
+                className={`flex items-center gap-1 px-2.5 py-1.5 text-sm ${mode === "tree" ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-50"}`}>
+                <Network size={14} /><span className="hidden sm:inline">Tree</span>
+              </button>
+              <button onClick={enterFocus} title="One person + immediate family"
+                className={`flex items-center gap-1 px-2.5 py-1.5 text-sm ${mode === "focus" ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-50"}`}>
+                <Focus size={14} /><span className="hidden sm:inline">Focus</span>
+              </button>
+            </div>
+            <button title="Fit tree to screen" onClick={fitView} className="p-1.5 mr-1 text-gray-500 hover:bg-gray-100 rounded"><Maximize2 size={15} /></button>
+          </>
         )}
         {role === "owner" && (
           <button onClick={() => setShowShare(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700"><Share2 size={14} /><span className="hidden sm:inline"> Share</span></button>
@@ -475,8 +519,8 @@ export default function TreeView({ user }) {
                 )}
               </div>
             ) : (
-              <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, transformOrigin: "0 0", width: layout.w, height: layout.h, position: "relative" }}>
-                <svg width={layout.w} height={layout.h} className="absolute top-0 left-0 pointer-events-none">
+              <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, transformOrigin: "0 0", width: layout.w, height: layout.h, position: "relative", transition: animating ? "transform 450ms ease-in-out" : undefined }}>
+                <svg width={layout.w} height={layout.h} className={`absolute top-0 left-0 pointer-events-none ${animating ? "opacity-0" : "opacity-100 transition-opacity duration-300"}`}>
                   {layout.links.map((l, i) => (
                     <polyline key={i} points={l.pts.map((p) => p.join(",")).join(" ")} fill="none"
                       stroke={l.relation && l.relation !== "biological" ? "#a78bfa" : "#9ca3af"}
@@ -502,17 +546,22 @@ export default function TreeView({ user }) {
                   return (
                     <div key={n.id}
                       onMouseDown={(e) => e.stopPropagation()}
-                      onClick={() => setSelected(n.id)}
-                      style={{ position: "absolute", left: n.x, top: n.y, width: CW, height: CH }}
-                      className={`bg-white rounded-xl border-2 shadow-sm cursor-pointer transition-all hover:shadow-md px-2 pt-3 pb-1.5 flex flex-col items-center text-center ${
-                        highlightId === n.id ? "border-amber-400 ring-4 ring-amber-200" : "border-gray-200 hover:border-blue-300"
+                      onClick={() => {
+                        if (mode === "focus" && n.id !== centerId) setCenterId(n.id);
+                        else setSelected(n.id);
+                      }}
+                      style={{ position: "absolute", left: n.x, top: n.y, width: CW, height: CH, transition: "left 450ms ease-in-out, top 450ms ease-in-out" }}
+                      className={`bg-white rounded-xl border-2 shadow-sm cursor-pointer hover:shadow-md px-2 pt-3 pb-1.5 flex flex-col items-center text-center ${
+                        highlightId === n.id ? "border-amber-400 ring-4 ring-amber-200"
+                          : mode === "focus" && n.id === centerId ? "border-blue-400 ring-2 ring-blue-200"
+                          : "border-gray-200 hover:border-blue-300"
                       }`}>
                       <Avatar p={p} size={56} text="text-lg" className={`ring-2 ring-offset-2 ${ringColor(p.gender)}`} />
                       <div className="mt-2 w-full text-sm font-semibold text-gray-800 leading-tight line-clamp-2 break-words">{fullName(p)}</div>
                       <div className="text-xs text-gray-500 mt-0.5">{lifespan(p)}</div>
                       {p.occupation && <div className="w-full text-xs text-gray-400 truncate">{p.occupation}</div>}
                       <div className="flex-1" />
-                      {hasKids && n.anchor && (
+                      {hasKids && n.anchor && mode === "tree" && (
                         <button onClick={(e) => { e.stopPropagation(); toggleCollapse(n.id); }}
                           className="flex items-center gap-0.5 text-xs text-blue-600 hover:bg-blue-50 rounded px-1.5">
                           {isCollapsed ? <><ChevronDown size={12} />{desc}</> : <ChevronUp size={12} />}
