@@ -12,10 +12,29 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 // Supabase free tier (~250 KB per 1200px photo). Raise after upgrading storage.
 export const MAX_SCRAPBOOK_PHOTOS = 30;
 
-export const PERSON_KEYS = ["firstName", "lastName", "gender", "birthDate", "birthPlace", "deathDate", "causeOfDeath", "burialPlace", "occupation", "notes", "bio", "photo", "gallery"];
+export const PERSON_KEYS = ["firstName", "lastName", "gender", "birthDate", "birthPlace", "deathDate", "causeOfDeath", "burialPlace", "occupation", "notes", "bio", "photo", "gallery", "socials"];
+
+export const SOCIAL_PLATFORMS = [
+  { key: "instagram", label: "Instagram", base: "https://instagram.com/" },
+  { key: "facebook", label: "Facebook", base: "https://facebook.com/" },
+  { key: "x", label: "X / Twitter", base: "https://x.com/" },
+  { key: "linkedin", label: "LinkedIn", base: "https://linkedin.com/in/" },
+  { key: "tiktok", label: "TikTok", base: "https://tiktok.com/@" },
+  { key: "youtube", label: "YouTube", base: "https://youtube.com/@" },
+  { key: "website", label: "Website", base: "https://" },
+];
+
+/* Accepts a handle ("@darius" / "darius") or a full URL; returns a safe https link */
+export const socialUrl = (key, value) => {
+  const v = (value || "").trim();
+  if (!v) return "";
+  if (/^https?:\/\//i.test(v)) return v;
+  const p = SOCIAL_PLATFORMS.find((s) => s.key === key);
+  return (p?.base || "https://") + v.replace(/^@/, "");
+};
 
 export const newPerson = (f = {}) => {
-  const p = { id: uid(), firstName: "", lastName: "", gender: "female", birthDate: "", birthPlace: "", deathDate: "", causeOfDeath: "", burialPlace: "", occupation: "", notes: "", bio: "", photo: "", gallery: [] };
+  const p = { id: uid(), firstName: "", lastName: "", gender: "female", birthDate: "", birthPlace: "", deathDate: "", causeOfDeath: "", burialPlace: "", occupation: "", notes: "", bio: "", photo: "", gallery: [], socials: {} };
   PERSON_KEYS.forEach((k) => { if (f[k] !== undefined) p[k] = f[k]; });
   return p;
 };

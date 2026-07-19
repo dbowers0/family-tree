@@ -1,6 +1,8 @@
 import { useState, useRef } from "react";
-import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X } from "lucide-react";
-import { uid, fullName, lifespan, yr, relBadge, statusLabel, downscalePhoto, MAX_SCRAPBOOK_PHOTOS } from "../lib/model";
+import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X, Instagram, Facebook, Twitter, Linkedin, Youtube, Globe, Music2 } from "lucide-react";
+import { uid, fullName, lifespan, yr, relBadge, statusLabel, downscalePhoto, MAX_SCRAPBOOK_PHOTOS, SOCIAL_PLATFORMS, socialUrl } from "../lib/model";
+
+const SOCIAL_ICONS = { instagram: Instagram, facebook: Facebook, x: Twitter, linkedin: Linkedin, tiktok: Music2, youtube: Youtube, website: Globe };
 import { Avatar, Field, TInput, TSelect, PersonChipButton } from "./ui";
 
 // Defined at module scope — defining these inside PersonPage would recreate
@@ -215,6 +217,21 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
               <span>{childCount} child{childCount !== 1 ? "ren" : ""}</span>
               <span>{siblings.length} sibling{siblings.length !== 1 ? "s" : ""}</span>
             </div>
+            {SOCIAL_PLATFORMS.some((s) => (person.socials?.[s.key] || "").trim()) && (
+              <div className="flex flex-wrap gap-1.5 mt-3">
+                {SOCIAL_PLATFORMS.map((s) => {
+                  const val = (person.socials?.[s.key] || "").trim();
+                  if (!val) return null;
+                  const Icon = SOCIAL_ICONS[s.key];
+                  return (
+                    <a key={s.key} href={socialUrl(s.key, val)} target="_blank" rel="noopener noreferrer" title={s.label}
+                      className="p-1.5 rounded-lg border border-gray-200 text-gray-500 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50 transition-colors">
+                      <Icon size={15} />
+                    </a>
+                  );
+                })}
+              </div>
+            )}
             {photoBusy && <div className="text-xs text-gray-400 mt-2">Uploading photo…</div>}
             {photoErr && <div className="text-xs text-red-500 mt-2">{photoErr}</div>}
             {canEdit && person.photo && !photoBusy && (
@@ -249,6 +266,16 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
               <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2}
                 className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
             </Field>
+            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mt-1 mb-2">Social links — handle or full URL</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+              {SOCIAL_PLATFORMS.map((s) => (
+                <Field key={s.key} label={s.label}>
+                  <TInput value={form.socials?.[s.key] ?? ""}
+                    placeholder={s.key === "website" ? "example.com" : "@handle or URL"}
+                    onChange={(e) => setForm({ ...form, socials: { ...(form.socials || {}), [s.key]: e.target.value } })} />
+                </Field>
+              ))}
+            </div>
             <div className="flex justify-end gap-2">
               <button onClick={() => setEditing(false)} className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50">Cancel</button>
               <button onClick={save} className="px-4 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700">Save</button>
