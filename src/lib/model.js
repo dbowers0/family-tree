@@ -17,11 +17,6 @@ export const PERSON_KEYS = ["firstName", "lastName", "gender", "birthDate", "bir
 export const SOCIAL_PLATFORMS = [
   { key: "instagram", label: "Instagram", base: "https://instagram.com/" },
   { key: "facebook", label: "Facebook", base: "https://facebook.com/" },
-  { key: "x", label: "X / Twitter", base: "https://x.com/" },
-  { key: "linkedin", label: "LinkedIn", base: "https://linkedin.com/in/" },
-  { key: "tiktok", label: "TikTok", base: "https://tiktok.com/@" },
-  { key: "youtube", label: "YouTube", base: "https://youtube.com/@" },
-  { key: "website", label: "Website", base: "https://" },
 ];
 
 /* Accepts a handle ("@darius" / "darius") or a full URL; returns a safe https link */

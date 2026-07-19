@@ -1,8 +1,8 @@
 import { useState, useRef } from "react";
-import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X, Instagram, Facebook, Twitter, Linkedin, Youtube, Globe, Music2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X, Instagram, Facebook } from "lucide-react";
 import { uid, fullName, lifespan, yr, relBadge, statusLabel, downscalePhoto, MAX_SCRAPBOOK_PHOTOS, SOCIAL_PLATFORMS, socialUrl } from "../lib/model";
 
-const SOCIAL_ICONS = { instagram: Instagram, facebook: Facebook, x: Twitter, linkedin: Linkedin, tiktok: Music2, youtube: Youtube, website: Globe };
+const SOCIAL_ICONS = { instagram: Instagram, facebook: Facebook };
 import { Avatar, Field, TInput, TSelect, PersonChipButton } from "./ui";
 
 // Defined at module scope — defining these inside PersonPage would recreate
