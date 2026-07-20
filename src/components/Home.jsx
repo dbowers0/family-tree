@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Trash2, Pencil, Copy, Upload, Users, LogOut, Share2 } from "lucide-react";
+import { Plus, Trash2, Pencil, Copy, Upload, Users, LogOut, Share2, Settings as SettingsIcon } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import * as api from "../lib/api";
 import { buildSampleTreeData, emptyTreeData } from "../lib/model";
@@ -71,6 +71,9 @@ export default function Home({ user }) {
             <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={importFile} />
             <button onClick={() => createTree(emptyTreeData(), "New Family Tree")} className="flex items-center gap-1.5 px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700">
               <Plus size={15} /> New tree
+            </button>
+            <button title="Settings" onClick={() => navigate("/settings")} className="p-2 text-gray-400 hover:text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+              <SettingsIcon size={15} />
             </button>
             <button title="Sign out" onClick={() => supabase.auth.signOut()} className="p-2 text-gray-400 hover:text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
               <LogOut size={15} />
