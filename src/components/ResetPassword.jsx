@@ -20,9 +20,13 @@ export default function ResetPassword({ onDone }) {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm w-full max-w-sm p-8">
-        <div className="w-12 h-12 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center mb-4">
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-sky-50 flex items-center justify-center p-6">
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-lg w-full max-w-sm p-8">
+        <div className="flex items-center gap-2.5 mb-6">
+          <img src="/favicon.svg" alt="" className="w-8 h-8" />
+          <span className="text-lg font-bold text-gray-900 tracking-tight">Stemmatix</span>
+        </div>
+        <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center mb-4">
           <KeyRound size={24} />
         </div>
         <h1 className="text-xl font-bold text-gray-800 mb-1">Choose a new password</h1>

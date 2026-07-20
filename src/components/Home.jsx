@@ -58,8 +58,11 @@ export default function Home({ user }) {
       <div className="max-w-3xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-bold text-gray-800">Family Trees</h1>
-            <p className="text-sm text-gray-500 mt-1">Signed in as {user.email}</p>
+            <div className="flex items-center gap-2.5">
+              <img src="/favicon.svg" alt="" className="w-8 h-8" />
+              <h1 className="text-2xl font-bold text-gray-800 tracking-tight">Stemmatix</h1>
+            </div>
+            <p className="text-sm text-gray-500 mt-1.5">Your family trees · signed in as {user.email}</p>
           </div>
           <div className="flex gap-2">
             <button onClick={() => fileRef.current.click()} className="flex items-center gap-1.5 px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">
