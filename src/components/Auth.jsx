@@ -1,23 +1,28 @@
 import { useState } from "react";
-import { Network, ImagePlus, Lock } from "lucide-react";
+import { Network, ImagePlus, Share2, User } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { Field, TInput } from "./ui";
 
 const FEATURES = [
   {
     icon: Network,
-    title: "A living family tree",
-    text: "Multiple marriages, blended families, every generation — laid out beautifully and updated together.",
+    title: "As many trees as your family needs",
+    text: "Mom's side, dad's side, the in-laws — separate trees, one account, no limits on how your family is shaped.",
+  },
+  {
+    icon: Share2,
+    title: "You decide exactly who's invited",
+    text: "Share each tree with the relatives you choose, as viewers or editors. Your family stays private until you say otherwise.",
+  },
+  {
+    icon: User,
+    title: "A page for every person",
+    text: "Each relative gets their own profile — photos, life story, milestones — written by the people who knew them best.",
   },
   {
     icon: ImagePlus,
-    title: "Scrapbooks for everyone",
-    text: "Albums of photos and memories attached to each person's page, from graduations to Sunday dinners.",
-  },
-  {
-    icon: Lock,
-    title: "Private by default",
-    text: "Invite-only. Only the people you share with can see your family. No ads, ever.",
+    title: "Scrapbooks that stay with the person",
+    text: "Attach albums to anyone: graduations, reunions, Sunday dinners. Memories live where they belong, not lost in a camera roll.",
   },
 ];
 
@@ -92,8 +97,8 @@ export default function Auth() {
             Your family's story, all in one place.
           </h1>
           <p className="text-gray-600 leading-relaxed mb-8">
-            Build your family tree together, attach the photos and memories that matter,
-            and give every relative a page in the story.
+            The tree you build together, the memories you keep, and the
+            people you share them with.
           </p>
           <div className="space-y-5 hidden sm:block">
             {FEATURES.map((f) => (
