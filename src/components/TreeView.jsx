@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
-  Plus, Trash2, Download, Upload, ChevronLeft, Users,
+  Plus, Trash2, ChevronLeft, Users,
   Maximize2, ChevronDown, ChevronUp, Settings as SettingsIcon, Eye, Search, X, Network, Focus, History, GitCompareArrows, Sparkles,
 } from "lucide-react";
 import * as api from "../lib/api";
@@ -31,6 +31,11 @@ const SheetRow = ({ icon: Icon, label, desc, active, onClick }) => (
     {active && <span className="ml-auto text-[10px] font-semibold text-blue-700 bg-blue-100 rounded-full px-2 py-0.5 flex-shrink-0">Current</span>}
   </button>
 );
+
+/* Every toolbar control shares one shape — same height, same radius, same
+   border — so the row reads as a set rather than a pile of odd sizes. */
+const TB = "flex items-center gap-1.5 h-9 px-3 text-sm rounded-lg border whitespace-nowrap shrink-0";
+const TB_PLAIN = `${TB} text-gray-600 border-gray-300 bg-white hover:bg-gray-50`;
 
 const SheetHeading = ({ children }) => (
   <div className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{children}</div>
@@ -66,7 +71,6 @@ export default function TreeView({ user }) {
   const [undoState, setUndoState] = useState(null); // {name, people, unions}
   const dragRef = useRef(null);
   const canvasRef = useRef(null);
-  const fileRef = useRef();
   const searchInputRef = useRef(null);
   const loadedRef = useRef(false); // suppress autosave on initial load
   const suppressSaveRef = useRef(false); // suppress autosave for server-originated updates
@@ -253,12 +257,17 @@ export default function TreeView({ user }) {
     // middle of the screen. Enforce a readable floor and anchor near the top —
     // panning sideways beats squinting.
     const floor = r.width < 640 ? 0.45 : ZMIN;
-    const fitZ = Math.min(r.width / layout.w, r.height / layout.h, 1);
+    // Focus shows a handful of cards. Capping at 100% left them marooned in a
+    // sea of empty canvas, so let a small layout grow to fill the space.
+    const ceiling = mode === "focus" ? 1.3 : 1;
+    const fitZ = Math.min(r.width / layout.w, r.height / layout.h, ceiling);
     const z = Math.min(ZMAX, Math.max(floor, fitZ));
+    const fitsVertically = layout.h * z <= r.height;
     setView({
       z,
       x: (r.width - layout.w * z) / 2, // wider than screen -> centered, pan for the rest
-      y: layout.h * z <= r.height ? Math.max(16, (r.height - layout.h * z) / 3) : 16,
+      // centre the focus view; keep the whole tree anchored nearer the top
+      y: fitsVertically ? Math.max(16, (r.height - layout.h * z) / (mode === "focus" ? 2 : 3)) : 16,
     });
   };
 
@@ -519,34 +528,6 @@ export default function TreeView({ user }) {
   const updatePerson = (pid, fields) => updateTree((t) => ({ ...t, people: { ...t.people, [pid]: { ...t.people[pid], ...fields } } }));
   const updateUnion = (uidX, fields) => updateTree((t) => ({ ...t, unions: t.unions.map((u) => (u.id === uidX ? { ...u, ...fields } : u)) }));
 
-  const exportTree = () => {
-    const blob = new Blob([JSON.stringify({ name: tree.name, people: tree.people, unions: tree.unions }, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = tree.name.replace(/\s+/g, "_") + ".json";
-    a.click(); URL.revokeObjectURL(a.href);
-  };
-
-  const importFile = (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    const r = new FileReader();
-    r.onload = () => {
-      try {
-        const parsed = JSON.parse(r.result);
-        if (!parsed.people || !Array.isArray(parsed.unions)) throw new Error();
-        if (!window.confirm("Replace everything in this tree with the imported file?")) return;
-        updateTree((t) => ({ ...t, people: parsed.people, unions: parsed.unions }));
-      } catch { window.alert("Invalid tree file."); }
-    };
-    r.readAsText(f); e.target.value = "";
-  };
-
-  const addFirstPerson = (form) => {
-    const p = newPerson(form);
-    updateTree((t) => ({ ...t, people: { ...t.people, [p.id]: p } }));
-    setSelected(p.id); setModal(null);
-  };
-
   const handlePhotoUpload = async (personId, blob) => {
     const url = await api.uploadPhoto(tree.id, personId, blob);
     updatePerson(personId, { photo: url });
@@ -688,8 +669,8 @@ export default function TreeView({ user }) {
         </div>
 
         {/* Desktop bar */}
-        <div className="hidden sm:flex items-center gap-3 px-4 py-2.5">
-        <button onClick={() => navigate("/")} className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 flex-shrink-0"><ChevronLeft size={17} /><span className="hidden sm:inline"> Trees</span></button>
+        <div className="hidden sm:flex items-center gap-2 px-4 py-2.5 overflow-x-auto [&>*]:shrink-0">
+        <button onClick={() => navigate("/")} className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 flex-shrink-0"><ChevronLeft size={17} /><span className="hidden sm:inline">Trees</span></button>
         {canEdit ? (
           <input
             aria-label="Tree name"
@@ -708,7 +689,7 @@ export default function TreeView({ user }) {
         ) : (
           <span className="flex items-center gap-1 text-xs text-amber-600 bg-amber-50 rounded-full px-2 py-0.5"><Eye size={11} /> View only</span>
         )}
-        <div className="relative">
+        <div className="relative shrink-0">
           <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
           <input
             ref={searchInputRef}
@@ -717,19 +698,21 @@ export default function TreeView({ user }) {
             onChange={(e) => setQuery(e.target.value)}
             onBlur={() => setTimeout(() => setQuery(""), 200)}
             placeholder="Find person…"
-            className="pl-7 pr-2 py-1.5 text-sm border border-gray-300 rounded-lg w-36 sm:w-52 focus:outline-none focus:ring-2 focus:ring-blue-400"
+            className="pl-7 pr-2 h-9 text-sm border border-gray-300 rounded-lg w-40 lg:w-56 focus:outline-none focus:ring-2 focus:ring-blue-400"
           />
         </div>
         <div className="flex-1" />
         {!person && (
           <>
-            <div className="flex rounded-lg border border-gray-300 overflow-hidden mr-1">
+            <div className="flex h-9 shrink-0 rounded-lg border border-gray-300 bg-white overflow-hidden">
               <button onClick={() => setMode("tree")} title="Whole family"
-                className={`flex items-center gap-1 px-2.5 py-1.5 text-sm ${mode === "tree" ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-50"}`}>
+                aria-pressed={mode === "tree"}
+                className={`flex items-center gap-1.5 h-full px-3 text-sm ${mode === "tree" ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-50"}`}>
                 <Network size={14} /><span className="hidden sm:inline">Tree</span>
               </button>
               <button onClick={enterFocus} title="One person + immediate family"
-                className={`flex items-center gap-1 px-2.5 py-1.5 text-sm ${mode === "focus" ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-50"}`}>
+                aria-pressed={mode === "focus"}
+                className={`flex items-center gap-1.5 h-full px-3 text-sm border-l border-gray-300 ${mode === "focus" ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-50"}`}>
                 <Focus size={14} /><span className="hidden sm:inline">Focus</span>
               </button>
             </div>
@@ -740,26 +723,20 @@ export default function TreeView({ user }) {
                 setCollapsed(new Set());   // nobody hidden behind a collapsed branch
                 setRelMode(true);
               }}
-              className={`flex items-center gap-1 px-2.5 py-1.5 mr-1 text-sm rounded-lg border ${
-                relMode ? "bg-violet-600 text-white border-violet-600" : "text-gray-600 border-gray-300 hover:bg-gray-50"
-              }`}>
+              aria-pressed={relMode}
+              className={`${TB} ${relMode ? "bg-violet-600 text-white border-violet-600" : "text-gray-600 border-gray-300 bg-white hover:bg-gray-50"}`}>
               <GitCompareArrows size={14} /><span className="hidden sm:inline">Relate</span>
             </button>
-            <button aria-label="Fit tree to screen" title="Fit tree to screen" onClick={fitView} className="p-1.5 mr-1 text-gray-500 hover:bg-gray-100 rounded"><Maximize2 size={15} /></button>
+            <button aria-label="Fit tree to screen" title="Fit tree to screen" onClick={fitView} className={TB_PLAIN}><Maximize2 size={14} /><span className="hidden lg:inline">Fit</span></button>
           </>
         )}
         {role === "owner" && (
-          <button onClick={() => navigate(`/tree/${id}/settings`)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700"><SettingsIcon size={14} /><span className="hidden sm:inline"> Settings</span></button>
+          <button onClick={() => navigate(`/tree/${id}/settings`)} className={`${TB} text-white bg-blue-600 border-blue-600 hover:bg-blue-700`}><SettingsIcon size={14} /><span className="hidden sm:inline">Settings</span></button>
         )}
-        {canEdit && (
-          <>
-            <button onClick={() => fileRef.current.click()} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Upload size={14} /><span className="hidden sm:inline"> Import</span></button>
-            <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={importFile} />
-          </>
-        )}
-        {canEdit && <button title="Find relatives in public trees" onClick={() => setShowSuggest(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Sparkles size={14} /><span className="hidden sm:inline"> Find relatives</span></button>}
-        {isMember && <button title="Change history" onClick={() => setShowHistory(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><History size={14} /><span className="hidden sm:inline"> History</span></button>}
-        <button onClick={exportTree} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Download size={14} /><span className="hidden sm:inline"> Export</span></button>
+        {/* Import and export live in tree settings — rarely used, and the
+            toolbar was squeezing the search box to fit them. */}
+        {canEdit && <button title="Find relatives in public trees" onClick={() => setShowSuggest(true)} className={TB_PLAIN}><Sparkles size={14} /><span className="hidden lg:inline">Find relatives</span></button>}
+        {isMember && <button title="Change history" onClick={() => setShowHistory(true)} className={TB_PLAIN}><History size={14} /><span className="hidden sm:inline">History</span></button>}
         </div>
 
         {/* Search results — portalled to <body> so neither the phone bar nor the
@@ -856,7 +833,7 @@ export default function TreeView({ user }) {
                       onMouseDown={(e) => e.stopPropagation()}
                       onClick={openCard}
                       style={{ position: "absolute", left: n.x, top: n.y, width: CW, height: CH, transition: "left 450ms ease-in-out, top 450ms ease-in-out" }}
-                      className={`relative bg-white rounded-xl border-2 shadow-sm cursor-pointer hover:shadow-md px-2 pt-3 pb-1.5 flex flex-col items-center text-center ${
+                      className={`relative bg-white rounded-xl border-2 shadow-sm cursor-pointer hover:shadow-md px-2 py-2.5 flex flex-col items-center justify-center text-center overflow-visible ${
                         relMode && relPick.includes(n.id) ? "border-violet-500 ring-4 ring-violet-200"
                           : relMode && relResult?.commonAncestorId === n.id ? "border-amber-400 ring-4 ring-amber-200"
                           : relMode && relPath.has(n.id) ? "border-violet-300 ring-2 ring-violet-100"
@@ -875,16 +852,21 @@ export default function TreeView({ user }) {
                           common ancestor
                         </span>
                       )}
-                      <Avatar p={p} size={56} text="text-lg" className={`ring-2 ring-offset-2 ${ringColor(p.gender)}`} />
-                      <div className="mt-2 w-full text-sm font-semibold text-gray-800 leading-tight line-clamp-2 break-words">{fullName(p)}</div>
-                      <div className="text-xs text-gray-500 mt-0.5">{lifespan(p)}</div>
+                      <Avatar p={p} size={52} text="text-lg" className={`ring-2 ring-offset-2 ${ringColor(p.gender)}`} />
+                      <div className="mt-1.5 w-full text-sm font-semibold text-gray-800 leading-tight line-clamp-2 break-words">{fullName(p)}</div>
+                      {lifespan(p) && <div className="text-xs text-gray-500 mt-0.5">{lifespan(p)}</div>}
                       {p.occupation && <div className="w-full text-xs text-gray-500 truncate">{p.occupation}</div>}
-                      <div className="flex-1" />
+                      {/* Sits on the card's bottom edge rather than floating in
+                          dead space inside it — reads as a control, not a stray mark. */}
                       {hasKids && n.anchor && mode === "tree" && (
                         <button
                           aria-label={isCollapsed ? `Show ${desc} hidden relatives` : "Hide this branch"}
                           onClick={(e) => { e.stopPropagation(); toggleCollapse(n.id); }}
-                          className="flex items-center gap-0.5 text-xs text-blue-600 hover:bg-blue-50 rounded px-2 py-1">
+                          className={`absolute -bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-0.5 h-6 px-2 rounded-full border text-xs font-medium shadow-sm ${
+                            isCollapsed
+                              ? "bg-blue-600 border-blue-600 text-white hover:bg-blue-700"
+                              : "bg-white border-gray-300 text-gray-500 hover:text-blue-600 hover:border-blue-300"
+                          }`}>
                           {isCollapsed ? <><ChevronDown size={12} />{desc}</> : <ChevronUp size={12} />}
                         </button>
                       )}
@@ -1010,14 +992,7 @@ export default function TreeView({ user }) {
                 desc="See who changed what, and restore any earlier version"
                 onClick={() => { setShowHistory(true); setShowMenu(false); }} />
             )}
-            {canEdit && (
-              <SheetRow icon={Upload} label="Import a tree file"
-                desc="Replace this tree's contents from an exported backup"
-                onClick={() => { setShowMenu(false); fileRef.current.click(); }} />
-            )}
-            <SheetRow icon={Download} label="Export a backup"
-              desc="Download this tree as a file you can keep or re-import"
-              onClick={() => { exportTree(); setShowMenu(false); }} />
+
           </div>
         </div>
       )}

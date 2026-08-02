@@ -1,11 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ChevronLeft, Globe, Lock, Trash2, Link as LinkIcon, Check, Users, AlertTriangle,
+  Upload, Download,
 } from "lucide-react";
 import * as api from "../lib/api";
+import { diffTree } from "../lib/ops";
 import { supabase } from "../lib/supabase";
 import { Field, TInput, TSelect } from "./ui";
+
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -40,6 +43,8 @@ export default function TreeSettings({ user }) {
 
   const [copied, setCopied] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [importMsg, setImportMsg] = useState("");
+  const fileRef = useRef();
   const [delBusy, setDelBusy] = useState(false);
 
   const isOwner = role === "owner";
@@ -110,6 +115,45 @@ export default function TreeSettings({ user }) {
     navigator.clipboard.writeText(treeUrl).then(() => {
       setCopied(true); setTimeout(() => setCopied(false), 1500);
     });
+  };
+
+  const exportTree = () => {
+    const blob = new Blob(
+      [JSON.stringify({ name: tree.name, people: tree.data?.people ?? {}, unions: tree.data?.unions ?? [] }, null, 2)],
+      { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = tree.name.replace(/\s+/g, "_") + ".json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  /* Import replaces this tree's contents. It goes through the normal ops path,
+     so it lands in change history and the previous contents stay restorable. */
+  const importFile = (e) => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = async () => {
+      try {
+        const parsed = JSON.parse(r.result);
+        if (!parsed.people || !Array.isArray(parsed.unions)) throw new Error("bad shape");
+        const count = Object.keys(parsed.people).length;
+        if (!window.confirm(
+          `Replace everything in "${tree.name}" with ${count} people from this file?\n\n` +
+          `The current contents stay in change history, so this can be undone.`)) return;
+        const cur = { people: tree.data?.people ?? {}, unions: tree.data?.unions ?? [] };
+        const next = { people: parsed.people, unions: parsed.unions };
+        await api.applyTreeOps(id, diffTree(cur, next));
+        const row = await api.getTree(id);
+        setTree(row);
+        setImportMsg(`Imported ${count} people.`);
+        setTimeout(() => setImportMsg(""), 4000);
+      } catch {
+        setImportMsg("That doesn't look like a Stemmatix export file.");
+      }
+    };
+    r.readAsText(f);
   };
 
   const deleteTree = async () => {
@@ -277,6 +321,23 @@ export default function TreeSettings({ user }) {
                 className="w-full mt-4 flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">
                 {copied ? <><Check size={14} className="text-emerald-600" /> Link copied</> : <><LinkIcon size={14} /> Copy link to this tree</>}
               </button>
+            </Section>
+
+            <Section
+              title="Backup & import"
+              desc="Export downloads this tree as a file you can keep or load back later. Importing replaces this tree's contents — the current version stays in change history, so it can be undone.">
+              <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={importFile} />
+              <div className="flex gap-2">
+                <button onClick={exportTree}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">
+                  <Download size={14} /> Export a backup
+                </button>
+                <button onClick={() => fileRef.current.click()}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">
+                  <Upload size={14} /> Import a file
+                </button>
+              </div>
+              {importMsg && <p className="text-xs text-gray-600 mt-2">{importMsg}</p>}
             </Section>
 
             {/* ---------- Danger zone ---------- */}
