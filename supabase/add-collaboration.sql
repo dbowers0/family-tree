@@ -251,6 +251,22 @@ begin
         _data := jsonb_set(_data, array['people', _id, 'records'], _g, true);
       end if;
 
+    -- custom timeline events ----------------------------------------------
+    elsif _t in ('person.event.add','person.event.set','person.event.del') then
+      if (_data->'people') ? _id then
+        _g := coalesce(_data->'people'->_id->'events', '[]'::jsonb);
+
+        if _t = 'person.event.add' then
+          if not exists (select 1 from jsonb_array_elements(_g) e where e->>'id' = _op->'event'->>'id') then
+            _g := _g || (_op->'event');
+          end if;
+        elsif _t = 'person.event.set' then _g := _arr_set(_g, _op->>'eventId', _op->'fields');
+        elsif _t = 'person.event.del' then _g := _arr_del(_g, _op->>'eventId');
+        end if;
+
+        _data := jsonb_set(_data, array['people', _id, 'events'], _g, true);
+      end if;
+
     -- unions -------------------------------------------------------------
     elsif _t = 'union.add' then
       if not exists (select 1 from jsonb_array_elements(_data->'unions') u where u->>'id' = _id) then

@@ -12,7 +12,20 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 // Supabase free tier (~250 KB per 1200px photo). Raise after upgrading storage.
 export const MAX_SCRAPBOOK_PHOTOS = 30;
 
-export const PERSON_KEYS = ["firstName", "lastName", "gender", "birthDate", "birthPlace", "deathDate", "causeOfDeath", "burialPlace", "occupation", "notes", "bio", "photo", "gallery", "socials", "records"];
+export const PERSON_KEYS = ["firstName", "lastName", "gender", "birthDate", "birthPlace", "deathDate", "causeOfDeath", "burialPlace", "occupation", "notes", "bio", "photo", "gallery", "socials", "records", "events"];
+
+/* Custom life events for the timeline: graduated, moved, enlisted, opened the
+   shop. Auto events (birth, marriages, children) come from data we already
+   have; these cover everything the tree doesn't track. */
+export const EVENT_TYPES = [
+  { key: "education", label: "Education" },
+  { key: "move", label: "Moved" },
+  { key: "career", label: "Career" },
+  { key: "military", label: "Military" },
+  { key: "achievement", label: "Achievement" },
+  { key: "travel", label: "Travel" },
+  { key: "other", label: "Other" },
+];
 
 /* Documents and records attached to a person: certificates, census pages,
    service records, newspaper clippings. Stored in a private bucket and served
@@ -52,7 +65,7 @@ export const socialUrl = (key, value) => {
 };
 
 export const newPerson = (f = {}) => {
-  const p = { id: uid(), firstName: "", lastName: "", gender: "female", birthDate: "", birthPlace: "", deathDate: "", causeOfDeath: "", burialPlace: "", occupation: "", notes: "", bio: "", photo: "", gallery: [], socials: {}, records: [] };
+  const p = { id: uid(), firstName: "", lastName: "", gender: "female", birthDate: "", birthPlace: "", deathDate: "", causeOfDeath: "", burialPlace: "", occupation: "", notes: "", bio: "", photo: "", gallery: [], socials: {}, records: [], events: [] };
   PERSON_KEYS.forEach((k) => { if (f[k] !== undefined) p[k] = f[k]; });
   return p;
 };

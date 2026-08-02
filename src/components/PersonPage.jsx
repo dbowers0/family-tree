@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X, Instagram, Facebook } from "lucide-react";
 import { uid, fullName, lifespan, yr, relBadge, statusLabel, downscalePhoto, MAX_SCRAPBOOK_PHOTOS, MAX_RECORDS, SOCIAL_PLATFORMS, socialUrl } from "../lib/model";
 import RecordsSection from "./RecordsSection";
+import TimelineSection from "./TimelineSection";
 
 const SOCIAL_ICONS = { instagram: Instagram, facebook: Facebook };
 import { Avatar, Field, TInput, TSelect, PersonChipButton } from "./ui";
@@ -307,6 +308,18 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
             </Section>
           </>
         )}
+
+        {/* Timeline */}
+        <Section title="Timeline">
+          <TimelineSection
+            person={person}
+            tree={tree}
+            canEdit={canEdit}
+            updatePerson={updatePerson}
+            onSelect={onSelect}
+            onOpenAlbum={(albumId) => setViewer({ albumId, index: 0 })}
+          />
+        </Section>
 
         {/* Scrapbook */}
         <Section

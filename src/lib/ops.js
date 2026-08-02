@@ -76,6 +76,29 @@ function diffRecords(personId, before = [], after = []) {
   return ops;
 }
 
+/* ---------- Custom timeline events ---------- */
+function diffEvents(personId, before = [], after = []) {
+  const ops = [];
+  const b = new Map(before.map((e) => [e.id, e]));
+  const n = new Map(after.map((e) => [e.id, e]));
+
+  for (const ev of after) {
+    const prev = b.get(ev.id);
+    if (!prev) { ops.push({ t: "person.event.add", id: personId, event: ev }); continue; }
+    const fields = {};
+    for (const k of ["title", "type", "date", "place", "notes"]) {
+      if (!eq(prev[k], ev[k])) fields[k] = ev[k] ?? "";
+    }
+    if (Object.keys(fields).length) {
+      ops.push({ t: "person.event.set", id: personId, eventId: ev.id, fields });
+    }
+  }
+  for (const ev of before) {
+    if (!n.has(ev.id)) ops.push({ t: "person.event.del", id: personId, eventId: ev.id });
+  }
+  return ops;
+}
+
 /* ---------- Whole-tree diff ----------
    base/next are { name?, people, unions }. Name is handled separately by the
    caller (it is a column, not part of the jsonb blob). */
@@ -92,12 +115,13 @@ export function diffTree(base, next) {
 
     const fields = {};
     for (const k of PERSON_KEYS) {
-      if (k === "gallery" || k === "records") continue; // handled granularly below
+      if (k === "gallery" || k === "records" || k === "events") continue; // handled granularly below
       if (!eq(before[k], after[k])) fields[k] = after[k] ?? "";
     }
     if (Object.keys(fields).length) sets.push({ t: "person.set", id, fields });
     sets.push(...diffGallery(id, before.gallery ?? [], after.gallery ?? []));
     sets.push(...diffRecords(id, before.records ?? [], after.records ?? []));
+    sets.push(...diffEvents(id, before.events ?? [], after.events ?? []));
   }
   for (const id of Object.keys(bp)) {
     if (!np[id]) personDels.push({ t: "person.del", id, person: bp[id] });
@@ -160,6 +184,9 @@ export function describeOps(ops = [], people = {}) {
         lines.push(`Edited ${nameOf(op.id)}${fields.length <= 3 ? ` (${fields.join(", ")})` : ""}`);
         break;
       }
+      case "person.event.add": lines.push(`Added "${op.event?.title || "an event"}" to ${nameOf(op.id)}'s timeline`); break;
+      case "person.event.set": lines.push(`Updated a timeline event on ${nameOf(op.id)}`); break;
+      case "person.event.del": lines.push(`Removed a timeline event from ${nameOf(op.id)}`); break;
       case "person.record.add": lines.push(`Attached "${op.record?.title || "a record"}" to ${nameOf(op.id)}`); break;
       case "person.record.set": lines.push(`Updated a record on ${nameOf(op.id)}`); break;
       case "person.record.del": lines.push(`Removed a record from ${nameOf(op.id)}`); break;
