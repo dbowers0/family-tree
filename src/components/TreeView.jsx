@@ -578,7 +578,11 @@ export default function TreeView({ user }) {
         unions = [...unions, { id: uid(), partners: [anchor, p.id], status: "married",
           marriageDate: "", endDate: "", children: [] }];
       } else if (sug.relation === "child") {
-        const mine = t.unions.find((u) => u.partners.includes(anchor));
+        // prefer the union the matcher identified (the right co-parent);
+        // "first union with this partner" is only the last resort
+        const mine =
+          (sug.targetUnionId && t.unions.find((u) => u.id === sug.targetUnionId && u.partners.includes(anchor))) ||
+          t.unions.find((u) => u.partners.includes(anchor));
         unions = mine
           ? unions.map((u) => u.id === mine.id
               ? { ...u, children: [...u.children, { personId: p.id, relation: "biological" }] } : u)

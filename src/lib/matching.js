@@ -230,6 +230,16 @@ export function findSuggestions(myTree, theirTree, { treeId, treeName } = {}, st
     if (corrob.length === 0) { bump("uncorroborated"); continue; }  // never shown
     bump("anchors");
 
+    /* For duplicate checking, widen the anchor's neighbourhood to the whole
+       household: their spouses' children count as "already here" too. A child
+       attached through the other parent's union — common when one parent has
+       remarried — is invisible from this anchor's own children list, and that
+       gap produced cards proposing a second copy of a child the family
+       already had. */
+    const spouseKids = mineN.spouses.flatMap(
+      (sp) => (myIdx.children.get(sp.id) ?? []).map((c) => myPeople[c.id]).filter(Boolean));
+    const household = { ...mineN, children: [...mineN.children, ...spouseKids] };
+
     const base = {
       anchorId: myId,
       anchorName: fullName(mine),
@@ -250,11 +260,35 @@ export function findSuggestions(myTree, theirTree, { treeId, treeName } = {}, st
       if (rel === "siblings" && mineN.parents.length === 0) { bump("siblingNoParents"); continue; }
 
       for (const t of theirsN[rel]) {
-        if (alreadyMine(t, mineN)) { bump("alreadyMine"); continue; }
+        if (alreadyMine(t, household)) { bump("alreadyMine"); continue; }
+
+        /* A child belongs to a specific couple, not just to the anchor. Their
+           tree knows which union the child hangs from; find my union whose
+           other partner matches that co-parent, so accepting attaches the
+           child to the right marriage instead of whichever union of the
+           anchor happens to be listed first. */
+        let targetUnionId = null;
+        if (rel === "children") {
+          const theirU = (theirTree.unions ?? []).find(
+            (u) => u.partners.includes(best.theirId) && (u.children ?? []).some((c) => c.personId === t.id));
+          const coParents = (theirU?.partners ?? [])
+            .filter((p) => p !== best.theirId).map((p) => theirPeople[p]).filter(Boolean);
+          for (const mu of (myTree.unions ?? []).filter((u) => u.partners.includes(myId))) {
+            const others = mu.partners.filter((p) => p !== myId).map((p) => myPeople[p]).filter(Boolean);
+            const match = coParents.length === 0
+              ? others.length === 0                      // single parent on both sides
+              : coParents.some((cp) => others.some((o) => {
+                  const s = personScore(o, cp); return s !== null && s >= CORROB_MIN;
+                }));
+            if (match) { targetUnionId = mu.id; break; }
+          }
+        }
+
         out.push({
           ...base,
           kind: "relative",
           relation: REL_SINGULAR[rel],          // parent | spouse | child | sibling
+          targetUnionId,
           subjectPersonId: t.id,
           person: t,
         });
