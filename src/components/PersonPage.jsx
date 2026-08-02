@@ -107,7 +107,19 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
     }
   };
 
-  const save = () => { updatePerson(person.id, form); setEditing(false); };
+  /* Save writes ONLY the fields this form edits. The form snapshots the whole
+     person when Edit is clicked, so writing it all back would revert anything
+     that changed while the form was open — upload a profile photo mid-edit
+     and Save would quietly put the old one back. */
+  const EDITABLE = ["firstName", "middleName", "lastName", "gender", "occupation",
+    "birthDate", "birthPlace", "deathDate", "causeOfDeath", "burialPlace",
+    "bio", "notes", "socials"];
+  const save = () => {
+    const patch = {};
+    for (const k of EDITABLE) patch[k] = form[k];
+    updatePerson(person.id, patch);
+    setEditing(false);
+  };
 
   const onPhoto = async (e) => {
     const f = e.target.files[0]; e.target.value = "";
