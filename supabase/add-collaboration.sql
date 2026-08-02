@@ -42,6 +42,20 @@ create policy "read revisions of readable trees"
   using (is_tree_owner(tree_id) or my_share_role(tree_id) is not null);
 
 
+/* ---------- Baseline snapshots ----------
+   Trees that existed before this migration have data but no recorded history.
+   Restore works by replaying ops forward from the nearest snapshot, so without
+   a starting point it would rebuild them from an empty tree and lose everyone.
+   Give every such tree a snapshot of its current state to build on.
+   Safe to re-run: only fires for trees with no revisions yet.
+------------------------------------------------------------------------- */
+
+insert into public.tree_revisions (tree_id, version, author_id, author_email, ops, snapshot)
+select t.id, t.version, t.owner_id, null, '[]'::jsonb, t.data
+from public.trees t
+where not exists (select 1 from public.tree_revisions r where r.tree_id = t.id);
+
+
 /* ---------- Array helpers (unions and galleries are JSON arrays) ---------- */
 
 create or replace function public._union_set(_unions jsonb, _uid text, _fields jsonb)

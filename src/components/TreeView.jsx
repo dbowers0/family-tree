@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, Download, Upload, ChevronLeft, Users,
-  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X, Network, Focus,
+  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X, Network, Focus, History,
 } from "lucide-react";
 import * as api from "../lib/api";
 import { supabase } from "../lib/supabase";
@@ -12,6 +12,7 @@ import { uid, newPerson, fullName, lifespan, countDescendants, blankPersonForm }
 import { Avatar, ringColor, Modal, PersonModalForm, AddChildForm, AddParentsForm, PersonChipButton } from "./ui";
 import PersonPage from "./PersonPage";
 import ShareModal from "./ShareModal";
+import HistoryModal from "./HistoryModal";
 
 export default function TreeView({ user }) {
   const { id } = useParams();
@@ -28,6 +29,7 @@ export default function TreeView({ user }) {
   useEffect(() => { viewRef.current = view; });
   const [modal, setModal] = useState(null);
   const [showShare, setShowShare] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [query, setQuery] = useState("");
   const [focusId, setFocusId] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
@@ -573,6 +575,7 @@ export default function TreeView({ user }) {
             <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={importFile} />
           </>
         )}
+        <button title="Change history" onClick={() => setShowHistory(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><History size={14} /><span className="hidden sm:inline"> History</span></button>
         <button onClick={exportTree} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Download size={14} /><span className="hidden sm:inline"> Export</span></button>
       </div>
 
@@ -669,6 +672,23 @@ export default function TreeView({ user }) {
 
       {/* Modals */}
       {showShare && <ShareModal treeId={tree.id} user={user} onClose={() => setShowShare(false)} />}
+      {showHistory && (
+        <HistoryModal
+          treeId={tree.id}
+          tree={tree}
+          canEdit={canEdit}
+          onClose={() => setShowHistory(false)}
+          onRestored={(res) => {
+            const people = res.data?.people ?? {}, unions = res.data?.unions ?? [];
+            versionRef.current = res.version;
+            baseRef.current = { name: res.name, people, unions };
+            suppressSaveRef.current = true;
+            setSelected(null);
+            setTree((t) => (t ? { ...t, name: res.name, people, unions } : t));
+            setSaveState("saved");
+          }}
+        />
+      )}
       {modal?.type === "firstPerson" && (
         <Modal title="Add first person" onClose={() => setModal(null)}>
           <PersonModalForm initial={blankPersonForm()} submitLabel="Add" onSubmit={addFirstPerson} />
