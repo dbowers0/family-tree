@@ -109,10 +109,48 @@ export const buildLayout = (data, collapsedSet) => {
     return false;
   };
 
+  /* How many people hang below someone: descendants, plus spouses and their
+     descendants. It never climbs upward, because unionsOf only returns unions
+     where the person is a partner — never the one where they're a child — so
+     this measures a single family line, not the whole connected component.
+
+     Expanding spouses as well as counting them makes the number identical for
+     everyone in the same couple, which matters below: it means partners tie
+     rather than one of them jumping ahead of the other. */
+  const branchSize = (pid) => {
+    const seen = new Set();
+    const walk = (q) => {
+      if (seen.has(q)) return;
+      seen.add(q);
+      unionsOf(q).forEach((u) => {
+        u.partners.forEach((p2) => { if (p2) walk(p2); });
+        u.children.forEach((c) => walk(c.personId));
+      });
+    };
+    walk(pid);
+    return seen.size;
+  };
+
   const roots = [];
-  Object.keys(people).forEach((pid) => {
-    if (!childUnion[pid] && !placed.has(pid) && !chainHasParents(pid)) roots.push(buildStruct(pid));
-  });
+  const rootPids = Object.keys(people).filter((pid) => !childUnion[pid] && !chainHasParents(pid));
+
+  /* Build the biggest family line first. A couple is claimed by whichever
+     branch reaches them first, so this order quietly decides which spouse
+     keeps their place among their own siblings — and it used to be decided by
+     nothing more than the order of keys in the stored object, which is why
+     adding two people could move somebody clear across the chart.
+
+     Sorting by size makes it deterministic and picks the better outcome: the
+     larger line has more relatives that would be torn apart, while a small
+     stranded parent couple is exactly the shape the lift pass below can put
+     back where it belongs. Partners tie and the sort is stable, so trees with
+     no competing lines keep exactly the arrangement they had. Placement order
+     is left untouched, so branches still appear left to right as before. */
+  const built = new Map();
+  [...rootPids]
+    .sort((a, b) => branchSize(b) - branchSize(a))
+    .forEach((pid) => { if (!placed.has(pid)) built.set(pid, buildStruct(pid)); });
+  rootPids.forEach((pid) => { if (built.has(pid)) roots.push(built.get(pid)); });
   // Anyone still unplaced (odd data, collapsed edge cases): render as extra roots
   Object.keys(people).forEach((pid) => {
     if (!childUnion[pid] && !placed.has(pid)) roots.push(buildStruct(pid));
@@ -169,6 +207,7 @@ export const buildLayout = (data, collapsedSet) => {
 
   const nodes = [], links = [], marriages = [];
   const connectedUnions = new Set(); // unions that already have a visible connector
+  const drawnChild = new Set();      // `${unionId}:${childId}` pairs with a visible rail
   let maxX = 0, maxY = 0;
 
   const place = (s, originX, depth) => {
@@ -222,6 +261,7 @@ export const buildLayout = (data, collapsedSet) => {
       kidCenters.forEach((kc, ki) => {
         links.push({ pts: [[kc, busY], [kc, busY + 22]], relation: b.union.children.find((c) => c.personId === b.kids[ki].pid)?.relation });
         links.push({ pts: [[Math.min(dropX, kc), busY], [Math.max(dropX, kc), busY]] });
+        drawnChild.add(`${b.union.id}:${b.kids[ki].pid}`);
       });
     });
   };
@@ -249,6 +289,94 @@ export const buildLayout = (data, collapsedSet) => {
     links.push({ pts: [[ax, a.y], [ax, topY], [bx, topY], [bx, b.y]], union: u, arc: true });
     marriages.push({ x1: (ax + bx) / 2, x2: (ax + bx) / 2, y: topY, union: u });
     connectedUnions.add(u.id);
+  });
+
+  /* ---- Parent links the downward walk couldn't draw ----
+     Everyone is drawn once, so a couple belongs to whichever branch reaches
+     them first. Give a married-in spouse parents of their own and those
+     parents have no path down to their child — they start a separate root
+     column, and the relationship vanishes from the chart while still existing
+     in the data.
+
+     The engine only ever grew downward. This pass lets it grow up: if the
+     stranded parents have nothing drawn beneath them — the normal case just
+     after you add a spouse's parents — lift them into the row directly above
+     their child, where they read as an ordinary parent couple. That keeps the
+     couple side by side AND puts each of them under their own family, which
+     is only possible because the row above has room. When it doesn't, or when
+     those parents anchor a branch of their own that would be torn apart by
+     moving them, fall back to a faint connector so the link is at least
+     visible. Nothing is ever silently dropped. */
+
+  // does this person already have descendants drawn below them?
+  const hasDrawnDescendants = (q) =>
+    unions.some((v) => v.partners.includes(q) &&
+      v.children.some((c) => drawnChild.has(`${v.id}:${c.personId}`)));
+  // are they themselves hanging off a rail from their own parents?
+  const drawnAsChild = (q) => {
+    const cu = childUnion[q];
+    return cu ? drawnChild.has(`${cu}:${q}`) : false;
+  };
+  const collidesAt = (x, y, exempt) =>
+    nodes.some((n) => !exempt.has(n.id) &&
+      Math.abs(n.y - y) < CH && x < n.x + CW + HG && n.x < x + CW + HG);
+
+  let lane = 0;
+  unions.forEach((u) => {
+    u.children.forEach((c) => {
+      if (drawnChild.has(`${u.id}:${c.personId}`)) return;
+      const kid = nodeMap[c.personId];
+      if (!kid) return;                                   // collapsed away
+      const pnodes = u.partners.map((q) => nodeMap[q]).filter(Boolean);
+      if (!pnodes.length) return;
+
+      const ids = new Set(pnodes.map((n) => n.id));
+      const targetY = kid.y - (CH + VG);
+      const liftable = pnodes.length === u.partners.length &&
+        u.partners.every((q) => !hasDrawnDescendants(q) && !drawnAsChild(q)) &&
+        targetY >= TOP;
+
+      if (liftable) {
+        const left = Math.min(...pnodes.map((n) => n.x));
+        const span = Math.max(...pnodes.map((n) => n.x)) + CW - left;
+        const targetX = kid.x + CW / 2 - span / 2;
+        const clash = pnodes.some((n) => collidesAt(n.x - left + targetX, targetY, ids));
+        if (!clash) {
+          const dx = targetX - left, dy = targetY - pnodes[0].y;
+          pnodes.forEach((n) => { n.x += dx; n.y += dy; });
+          // their marriage line and any arcs travel with them
+          const theirs = new Set(unions.filter((v) => v.partners.some((q) => ids.has(q))).map((v) => v.id));
+          marriages.forEach((m) => {
+            if (m.union && theirs.has(m.union.id)) { m.x1 += dx; m.x2 += dx; m.y += dy; }
+          });
+          links.forEach((l) => {
+            if (l.union && theirs.has(l.union.id)) l.pts = l.pts.map(([x, y]) => [x + dx, y + dy]);
+          });
+
+          const cxs = pnodes.map((n) => n.x + CW / 2);
+          const ox = (Math.min(...cxs) + Math.max(...cxs)) / 2;
+          const oy = targetY + (pnodes.length === 2 ? CH / 2 : CH);
+          const busY = kid.y - 22, kx = kid.x + CW / 2;
+          links.push({ pts: [[ox, oy], [ox, busY], [kx, busY], [kx, kid.y]], union: u, relation: c.relation });
+          drawnChild.add(`${u.id}:${c.personId}`);
+          connectedUnions.add(u.id);
+          pnodes.forEach((n) => { maxX = Math.max(maxX, n.x + CW); maxY = Math.max(maxY, n.y + CH); });
+          return;
+        }
+      }
+
+      // couldn't lift them — route the link instead
+      const px = pnodes.reduce((sum, n) => sum + n.x + CW / 2, 0) / pnodes.length;
+      const py = Math.max(...pnodes.map((n) => n.y));
+      const kx = kid.x + CW / 2;
+      const down = kid.y >= py;
+      const startY = down ? py + CH : py;
+      const endY = down ? kid.y : kid.y + CH;
+      const midY = down ? startY + 26 + (lane % 4) * 9 : startY - 26 - (lane % 4) * 9;
+      lane++;
+      links.push({ pts: [[px, startY], [px, midY], [kx, midY], [kx, endY]], union: u, relation: c.relation, crossLink: true });
+      connectedUnions.add(u.id);
+    });
   });
 
   return { nodes, links, marriages, w: Math.max(maxX + 60, 600), h: Math.max(maxY + 80, 400) };
