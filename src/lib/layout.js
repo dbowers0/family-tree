@@ -386,22 +386,16 @@ export const buildLayout = (data, collapsedSet) => {
     });
   });
 
-  /* A child sitting in the row directly below its parents is the ordinary
-     case — it is only here because some other branch got to it first, not
-     because anything about the relationship is unusual. So draw it exactly
-     like a normal rail, on the same bus as its siblings. Since the siblings'
-     bus is at the same height and belongs to the same union, the two runs
-     join into a single continuous line rather than two lines at different
-     levels doing the same job.
-
-     Anything spanning more than one generation still needs its own channel. */
-  const sameRowBus = (d) => d.ky === d.py + CH + VG;
-
+  /* Deliberately NOT merged onto the sibling bus, even when the child sits in
+     the row directly below. An earlier version did that so the chart would
+     read as one continuous line — and it did, which was the problem: two
+     different couples' buses ran at the same height and overlapped, so you
+     could no longer tell whose children were whose. The separate channel
+     height is not clutter, it is the disambiguation. */
   const CHANNEL = 34, CHANNEL_GAP = 11;
   const byGap = new Map();
   detours.forEach((d) => {
     d.lower = Math.max(d.py, d.ky);           // the gap sits above the lower end
-    if (sameRowBus(d)) return;                // rides the sibling bus instead
     if (!byGap.has(d.lower)) byGap.set(d.lower, []);
     byGap.get(d.lower).push(d);
   });
@@ -418,14 +412,6 @@ export const buildLayout = (data, collapsedSet) => {
   });
 
   detours.forEach((d) => {
-    if (sameRowBus(d)) {
-      const busY = d.ky - 22;
-      links.push({
-        pts: [[d.px, d.py + CH], [d.px, busY], [d.kx, busY], [d.kx, d.ky]],
-        union: d.union, relation: d.relation,
-      });
-      return;
-    }
     const midY = d.lower - CHANNEL - d.lane * CHANNEL_GAP;
     const down = d.ky >= d.py;
     const startY = down ? d.py + CH : d.py;
