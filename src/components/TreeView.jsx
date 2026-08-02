@@ -816,14 +816,10 @@ export default function TreeView({ user }) {
             ) : (
               <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, transformOrigin: "0 0", width: layout.w, height: layout.h, position: "relative", transition: animating ? "transform 450ms ease-in-out" : undefined }}>
                 <svg aria-hidden="true" width={layout.w} height={layout.h} className={`absolute top-0 left-0 pointer-events-none ${animating ? "opacity-0" : "opacity-100 transition-opacity duration-300"}`}>
-                  {/* crossLink: a parent-child line that had to travel across the
-                      chart because the child is drawn beside a spouse elsewhere.
-                      Lighter and dashed so it reads as a reference, not a rail. */}
                   {layout.links.map((l, i) => (
                     <polyline key={i} points={l.pts.map((p) => p.join(",")).join(" ")} fill="none"
-                      stroke={l.crossLink ? "#c4b5fd" : l.relation && l.relation !== "biological" ? "#a78bfa" : "#9ca3af"}
-                      strokeWidth="1.5"
-                      strokeDasharray={l.crossLink ? "2 4" : l.relation && l.relation !== "biological" ? "4 3" : ""} />
+                      stroke={l.relation && l.relation !== "biological" ? "#a78bfa" : "#9ca3af"}
+                      strokeWidth="1.5" strokeDasharray={l.relation && l.relation !== "biological" ? "4 3" : ""} />
                   ))}
                   {layout.marriages.map((m, i) => (
                     <g key={"m" + i}>
