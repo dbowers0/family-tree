@@ -12,7 +12,29 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 // Supabase free tier (~250 KB per 1200px photo). Raise after upgrading storage.
 export const MAX_SCRAPBOOK_PHOTOS = 30;
 
-export const PERSON_KEYS = ["firstName", "lastName", "gender", "birthDate", "birthPlace", "deathDate", "causeOfDeath", "burialPlace", "occupation", "notes", "bio", "photo", "gallery", "socials"];
+export const PERSON_KEYS = ["firstName", "lastName", "gender", "birthDate", "birthPlace", "deathDate", "causeOfDeath", "burialPlace", "occupation", "notes", "bio", "photo", "gallery", "socials", "records"];
+
+/* Documents and records attached to a person: certificates, census pages,
+   obituaries, service records. Stored in a private bucket and served through
+   short-lived signed URLs, since these often carry sensitive detail. */
+export const MAX_RECORDS = 25;
+export const MAX_RECORD_MB = 10;
+export const RECORD_MIME = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic"];
+
+export const RECORD_TYPES = [
+  { key: "birth", label: "Birth" },
+  { key: "marriage", label: "Marriage" },
+  { key: "death", label: "Death" },
+  { key: "census", label: "Census" },
+  { key: "military", label: "Military" },
+  { key: "immigration", label: "Immigration" },
+  { key: "obituary", label: "Obituary" },
+  { key: "newspaper", label: "Newspaper" },
+  { key: "legal", label: "Legal" },
+  { key: "other", label: "Other" },
+];
+
+export const recordTypeLabel = (k) => RECORD_TYPES.find((t) => t.key === k)?.label ?? "Other";
 
 export const SOCIAL_PLATFORMS = [
   { key: "instagram", label: "Instagram", base: "https://instagram.com/" },
@@ -29,7 +51,7 @@ export const socialUrl = (key, value) => {
 };
 
 export const newPerson = (f = {}) => {
-  const p = { id: uid(), firstName: "", lastName: "", gender: "female", birthDate: "", birthPlace: "", deathDate: "", causeOfDeath: "", burialPlace: "", occupation: "", notes: "", bio: "", photo: "", gallery: [], socials: {} };
+  const p = { id: uid(), firstName: "", lastName: "", gender: "female", birthDate: "", birthPlace: "", deathDate: "", causeOfDeath: "", burialPlace: "", occupation: "", notes: "", bio: "", photo: "", gallery: [], socials: {}, records: [] };
   PERSON_KEYS.forEach((k) => { if (f[k] !== undefined) p[k] = f[k]; });
   return p;
 };

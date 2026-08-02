@@ -121,6 +121,21 @@ returns jsonb language sql immutable as $$
   where jsonb_array_length(u2->'partners') > 0;
 $$;
 
+/* Generic "array of objects with an id" helpers, used for records. */
+
+create or replace function public._arr_set(_arr jsonb, _id text, _fields jsonb)
+returns jsonb language sql immutable as $$
+  select coalesce(jsonb_agg(case when e->>'id' = _id then e || _fields else e end order by ord), '[]'::jsonb)
+  from jsonb_array_elements(coalesce(_arr, '[]'::jsonb)) with ordinality as t(e, ord);
+$$;
+
+create or replace function public._arr_del(_arr jsonb, _id text)
+returns jsonb language sql immutable as $$
+  select coalesce(jsonb_agg(e order by ord), '[]'::jsonb)
+  from jsonb_array_elements(coalesce(_arr, '[]'::jsonb)) with ordinality as t(e, ord)
+  where e->>'id' <> _id;
+$$;
+
 /* Scrapbook: gallery is an array of albums, each with a photos array. */
 
 create or replace function public._album_set(_gallery jsonb, _aid text, _fields jsonb)
@@ -218,6 +233,22 @@ begin
         end if;
 
         _data := jsonb_set(_data, array['people', _id, 'gallery'], _g, true);
+      end if;
+
+    -- records / documents ------------------------------------------------
+    elsif _t in ('person.record.add','person.record.set','person.record.del') then
+      if (_data->'people') ? _id then
+        _g := coalesce(_data->'people'->_id->'records', '[]'::jsonb);
+
+        if _t = 'person.record.add' then
+          if not exists (select 1 from jsonb_array_elements(_g) e where e->>'id' = _op->'record'->>'id') then
+            _g := _g || (_op->'record');
+          end if;
+        elsif _t = 'person.record.set' then _g := _arr_set(_g, _op->>'recordId', _op->'fields');
+        elsif _t = 'person.record.del' then _g := _arr_del(_g, _op->>'recordId');
+        end if;
+
+        _data := jsonb_set(_data, array['people', _id, 'records'], _g, true);
       end if;
 
     -- unions -------------------------------------------------------------

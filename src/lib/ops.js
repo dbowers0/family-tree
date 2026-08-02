@@ -51,6 +51,31 @@ function diffGallery(personId, before = [], after = []) {
   return ops;
 }
 
+/* ---------- Records (documents attached to a person) ----------
+   Granular like the scrapbook: uploads are slow, so two people attaching
+   records to the same person at once is a realistic collision. */
+function diffRecords(personId, before = [], after = []) {
+  const ops = [];
+  const b = new Map(before.map((r) => [r.id, r]));
+  const n = new Map(after.map((r) => [r.id, r]));
+
+  for (const rec of after) {
+    const prev = b.get(rec.id);
+    if (!prev) { ops.push({ t: "person.record.add", id: personId, record: rec }); continue; }
+    const fields = {};
+    for (const k of ["title", "type", "date", "notes", "path", "fileName", "mime", "size"]) {
+      if (!eq(prev[k], rec[k])) fields[k] = rec[k] ?? "";
+    }
+    if (Object.keys(fields).length) {
+      ops.push({ t: "person.record.set", id: personId, recordId: rec.id, fields });
+    }
+  }
+  for (const rec of before) {
+    if (!n.has(rec.id)) ops.push({ t: "person.record.del", id: personId, recordId: rec.id });
+  }
+  return ops;
+}
+
 /* ---------- Whole-tree diff ----------
    base/next are { name?, people, unions }. Name is handled separately by the
    caller (it is a column, not part of the jsonb blob). */
@@ -67,11 +92,12 @@ export function diffTree(base, next) {
 
     const fields = {};
     for (const k of PERSON_KEYS) {
-      if (k === "gallery") continue; // handled granularly below
+      if (k === "gallery" || k === "records") continue; // handled granularly below
       if (!eq(before[k], after[k])) fields[k] = after[k] ?? "";
     }
     if (Object.keys(fields).length) sets.push({ t: "person.set", id, fields });
     sets.push(...diffGallery(id, before.gallery ?? [], after.gallery ?? []));
+    sets.push(...diffRecords(id, before.records ?? [], after.records ?? []));
   }
   for (const id of Object.keys(bp)) {
     if (!np[id]) personDels.push({ t: "person.del", id, person: bp[id] });
@@ -134,6 +160,9 @@ export function describeOps(ops = [], people = {}) {
         lines.push(`Edited ${nameOf(op.id)}${fields.length <= 3 ? ` (${fields.join(", ")})` : ""}`);
         break;
       }
+      case "person.record.add": lines.push(`Attached "${op.record?.title || "a record"}" to ${nameOf(op.id)}`); break;
+      case "person.record.set": lines.push(`Updated a record on ${nameOf(op.id)}`); break;
+      case "person.record.del": lines.push(`Removed a record from ${nameOf(op.id)}`); break;
       case "person.album.add": lines.push(`Added an album to ${nameOf(op.id)}`); break;
       case "person.album.del": lines.push(`Deleted an album from ${nameOf(op.id)}`); break;
       case "person.photo.add": {

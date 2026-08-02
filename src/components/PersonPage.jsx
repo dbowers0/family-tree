@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X, Instagram, Facebook } from "lucide-react";
-import { uid, fullName, lifespan, yr, relBadge, statusLabel, downscalePhoto, MAX_SCRAPBOOK_PHOTOS, SOCIAL_PLATFORMS, socialUrl } from "../lib/model";
+import { uid, fullName, lifespan, yr, relBadge, statusLabel, downscalePhoto, MAX_SCRAPBOOK_PHOTOS, MAX_RECORDS, SOCIAL_PLATFORMS, socialUrl } from "../lib/model";
+import RecordsSection from "./RecordsSection";
 
 const SOCIAL_ICONS = { instagram: Instagram, facebook: Facebook };
 import { Avatar, Field, TInput, TSelect, PersonChipButton } from "./ui";
@@ -24,7 +25,7 @@ const Section = ({ title, right, children }) => (
   </div>
 );
 
-export default function PersonPage({ person, tree, canEdit, onBack, onSelect, updatePerson, updateUnion, openModal, onPhotoUpload, onGalleryUpload }) {
+export default function PersonPage({ person, tree, canEdit, onBack, onSelect, updatePerson, updateUnion, openModal, onPhotoUpload, onGalleryUpload, onRecordUpload }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(person);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -355,6 +356,21 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
               ))}
             </div>
           )}
+        </Section>
+
+        {/* Documents & records */}
+        <Section
+          title="Documents & records"
+          right={(person.records ?? []).length > 0 && (
+            <span className="text-xs text-gray-400">{(person.records ?? []).length}/{MAX_RECORDS}</span>
+          )}
+        >
+          <RecordsSection
+            person={person}
+            canEdit={canEdit}
+            onRecordUpload={onRecordUpload}
+            updatePerson={updatePerson}
+          />
         </Section>
 
         {/* Family */}

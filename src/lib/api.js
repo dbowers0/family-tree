@@ -132,6 +132,29 @@ export async function uploadPhoto(treeId, personId, blob) {
   return `${data.publicUrl}?v=${Date.now()}`; // cache-bust after replacements
 }
 
+/* ---------- Documents & records ----------
+   Kept in a private bucket, unlike photos: a birth certificate or census page
+   carries far more sensitive detail than a family snapshot. Reads go through
+   short-lived signed URLs rather than a public link. */
+
+export async function uploadRecord(treeId, personId, recordId, file) {
+  const ext = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const path = `${treeId}/${personId}/record-${recordId}.${ext}`;
+  const { error } = await supabase.storage.from("records").upload(path, file, {
+    upsert: true,
+    contentType: file.type || "application/octet-stream",
+  });
+  if (error) throw error;
+  return path;
+}
+
+/* Signed link, valid for an hour — generated only when someone opens a record. */
+export async function recordUrl(path, expiresIn = 3600) {
+  const { data, error } = await supabase.storage.from("records").createSignedUrl(path, expiresIn);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
 export async function uploadGalleryPhoto(treeId, personId, photoId, blob) {
   const path = `${treeId}/${personId}/gallery-${photoId}.jpg`;
   const { error } = await supabase.storage.from("photos").upload(path, blob, {
