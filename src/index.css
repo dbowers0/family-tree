@@ -1,1 +1,12 @@
 @import "tailwindcss";
+
+/* Tailwind v4's reset leaves buttons with the default arrow cursor (matching
+   raw browser behaviour). Every clickable thing in this app is a <button>, so
+   restore the pointer app-wide — a card that doesn't invite the click reads
+   as inert. Disabled buttons keep the arrow, which is the correct signal. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
