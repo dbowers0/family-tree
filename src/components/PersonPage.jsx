@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X, Instagram, Facebook } from "lucide-react";
-import { uid, fullName, lifespan, yr, relBadge, statusLabel, downscalePhoto, MAX_SCRAPBOOK_PHOTOS, MAX_RECORDS, SOCIAL_PLATFORMS, socialUrl } from "../lib/model";
+import { uid, fullName, formalName, lifespan, yr, relBadge, statusLabel, downscalePhoto, MAX_SCRAPBOOK_PHOTOS, MAX_RECORDS, SOCIAL_PLATFORMS, socialUrl } from "../lib/model";
 import RecordsSection from "./RecordsSection";
 import TimelineSection from "./TimelineSection";
 
@@ -201,7 +201,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold text-gray-800">{fullName(person)}</h2>
+                <h2 className="text-xl font-bold text-gray-800">{formalName(person)}</h2>
                 <div className="text-sm text-gray-500 mt-0.5">
                   {[lifespan(person), person.occupation, person.deathDate ? "Deceased" : ""].filter(Boolean).join(" · ")}
                 </div>
@@ -246,6 +246,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           <Section title="Edit details">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
               <Field label="First name"><TInput value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} /></Field>
+              <Field label="Middle name"><TInput value={form.middleName ?? ""} onChange={(e) => setForm({ ...form, middleName: e.target.value })} /></Field>
               <Field label="Last name"><TInput value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
               <Field label="Gender">
                 <TSelect value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>

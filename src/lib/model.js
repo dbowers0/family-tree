@@ -1,5 +1,5 @@
 /* ================= Data model =================
-   Person: { id, firstName, lastName, gender, birthDate, birthPlace,
+   Person: { id, firstName, middleName, lastName, gender, birthDate, birthPlace,
              deathDate, causeOfDeath, occupation, notes, bio, photo }
    Union:  { id, partners: [personId, personId?], status, marriageDate,
              endDate, children: [{ personId, relation }] }
@@ -12,7 +12,7 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 // Supabase free tier (~250 KB per 1200px photo). Raise after upgrading storage.
 export const MAX_SCRAPBOOK_PHOTOS = 30;
 
-export const PERSON_KEYS = ["firstName", "lastName", "gender", "birthDate", "birthPlace", "deathDate", "causeOfDeath", "burialPlace", "occupation", "notes", "bio", "photo", "gallery", "socials", "records", "events"];
+export const PERSON_KEYS = ["firstName", "middleName", "lastName", "gender", "birthDate", "birthPlace", "deathDate", "causeOfDeath", "burialPlace", "occupation", "notes", "bio", "photo", "gallery", "socials", "records", "events"];
 
 /* Custom life events for the timeline: graduated, moved, enlisted, opened the
    shop. Auto events (birth, marriages, children) come from data we already
@@ -65,7 +65,7 @@ export const socialUrl = (key, value) => {
 };
 
 export const newPerson = (f = {}) => {
-  const p = { id: uid(), firstName: "", lastName: "", gender: "female", birthDate: "", birthPlace: "", deathDate: "", causeOfDeath: "", burialPlace: "", occupation: "", notes: "", bio: "", photo: "", gallery: [], socials: {}, records: [], events: [] };
+  const p = { id: uid(), firstName: "", middleName: "", lastName: "", gender: "female", birthDate: "", birthPlace: "", deathDate: "", causeOfDeath: "", burialPlace: "", occupation: "", notes: "", bio: "", photo: "", gallery: [], socials: {}, records: [], events: [] };
   PERSON_KEYS.forEach((k) => { if (f[k] !== undefined) p[k] = f[k]; });
   return p;
 };
@@ -98,7 +98,14 @@ export const buildSampleTreeData = () => {
 
 /* ================= Display helpers ================= */
 
+/* Everyday name — first + last. Used on cards, chips and search results,
+   where a middle name is noise. */
 export const fullName = (p) => `${p.firstName} ${p.lastName}`.trim() || "Unnamed";
+
+/* Full legal-style name including any middle name. Used on the profile
+   header, where the complete name is the point. */
+export const formalName = (p) =>
+  [p.firstName, p.middleName, p.lastName].map((x) => (x || "").trim()).filter(Boolean).join(" ") || "Unnamed";
 export const yr = (d) => (d ? d.slice(0, 4) : "");
 export const lifespan = (p) => {
   const b = yr(p.birthDate), d = yr(p.deathDate);
@@ -120,7 +127,7 @@ export const countDescendants = (data, pid, seen = new Set()) => {
 export const relBadge = { adopted: "Adopted", step: "Step" };
 export const statusLabel = { married: "Married", partner: "Partners", divorced: "Divorced", widowed: "Widowed" };
 
-export const blankPersonForm = () => ({ firstName: "", lastName: "", gender: "female", birthDate: "", relation: "biological", status: "married", marriageDate: "" });
+export const blankPersonForm = () => ({ firstName: "", middleName: "", lastName: "", gender: "female", birthDate: "", relation: "biological", status: "married", marriageDate: "" });
 
 /* Downscale an image File to a JPEG Blob (max 400px on the long edge) */
 export const downscalePhoto = (file, max = 400) =>

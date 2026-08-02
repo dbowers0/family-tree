@@ -68,9 +68,17 @@ export const PersonChipButton = ({ p, sub, onClick }) => (
 
 export const PersonFormFields = ({ form, setForm, showRelation, showUnionFields }) => (
   <>
-    <div className="grid grid-cols-2 gap-2">
-      <Field label="First name"><TInput value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} autoFocus /></Field>
-      <Field label="Last name"><TInput value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
+    {/* Middle name gets a narrower column — it's usually an initial. */}
+    <div className="grid grid-cols-5 gap-2">
+      <div className="col-span-2">
+        <Field label="First name"><TInput value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} autoFocus /></Field>
+      </div>
+      <div className="col-span-1">
+        <Field label="Middle"><TInput value={form.middleName ?? ""} onChange={(e) => setForm({ ...form, middleName: e.target.value })} /></Field>
+      </div>
+      <div className="col-span-2">
+        <Field label="Last name"><TInput value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
+      </div>
     </div>
     <Field label="Gender">
       <TSelect value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
@@ -115,7 +123,7 @@ export function PersonModalForm({ initial, onSubmit, submitLabel, showUnionField
 export function AddChildForm({ data, pid, onSubmit }) {
   const myUnions = data.unions.filter((u) => u.partners.includes(pid));
   const [form, setForm] = useState(() => ({
-    firstName: "", lastName: "", gender: "female", birthDate: "", relation: "biological",
+    firstName: "", middleName: "", lastName: "", gender: "female", birthDate: "", relation: "biological",
     unionId: myUnions[0]?.id || "__single__",
   }));
   const partnerName = (u) => {
