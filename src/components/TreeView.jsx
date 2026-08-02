@@ -16,13 +16,24 @@ import PersonPage from "./PersonPage";
 import ShareModal from "./ShareModal";
 import HistoryModal from "./HistoryModal";
 
-/* One labeled row in the mobile actions sheet — icon + name, so every
-   action is self-explanatory on a phone. */
-const SheetRow = ({ icon: Icon, label, onClick }) => (
-  <button onClick={onClick} className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-gray-50 active:bg-gray-100 text-left">
-    <span className="w-9 h-9 rounded-lg bg-gray-100 text-gray-600 flex items-center justify-center flex-shrink-0"><Icon size={17} /></span>
-    <span className="text-sm font-medium text-gray-800">{label}</span>
+/* One row in the mobile actions sheet: icon, name, and a one-line description
+   so every action explains itself. `active` highlights the current view mode. */
+const SheetRow = ({ icon: Icon, label, desc, active, onClick }) => (
+  <button onClick={onClick}
+    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left active:bg-gray-100 ${active ? "bg-blue-50" : "hover:bg-gray-50"}`}>
+    <span className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${active ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600"}`}>
+      <Icon size={18} />
+    </span>
+    <span className="min-w-0">
+      <span className={`block text-sm font-semibold ${active ? "text-blue-700" : "text-gray-800"}`}>{label}</span>
+      {desc && <span className="block text-xs text-gray-500 leading-snug">{desc}</span>}
+    </span>
+    {active && <span className="ml-auto text-[10px] font-semibold text-blue-700 bg-blue-100 rounded-full px-2 py-0.5 flex-shrink-0">Current</span>}
   </button>
+);
+
+const SheetHeading = ({ children }) => (
+  <div className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{children}</div>
 );
 
 export default function TreeView({ user }) {
@@ -250,7 +261,19 @@ export default function TreeView({ user }) {
   };
 
   // fit once each time a tree opens
-  useEffect(() => { fittedRef.current = false; }, [id]);
+  useEffect(() => { fittedRef.current = false; mobileInitRef.current = false; }, [id]);
+
+  /* Phones open in Focus mode: one person and their immediate family is
+     readable on a small screen, where the whole tree is a sea of tiny cards.
+     The Menu offers "Whole tree" for anyone who wants the full picture. */
+  const mobileInitRef = useRef(false);
+  useEffect(() => {
+    if (mobileInitRef.current || !tree) return;
+    if (Object.keys(tree.people).length === 0) return;
+    mobileInitRef.current = true;
+    if (window.innerWidth < 640) enterFocus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tree]);
   useEffect(() => {
     if (!fittedRef.current && layout && !person && canvasRef.current) {
       fitView();
@@ -570,12 +593,17 @@ export default function TreeView({ user }) {
           ) : (
             <>
               <button onClick={() => navigate("/")} className="p-1.5 text-gray-600 flex-shrink-0"><ChevronLeft size={18} /></button>
-              <input
-                value={tree.name}
-                readOnly={!canEdit}
-                onChange={(e) => updateTree((t) => ({ ...t, name: e.target.value }))}
-                className="font-semibold text-gray-800 bg-transparent flex-1 min-w-0 truncate rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-blue-300"
-              />
+              {/* iOS Safari won't shrink a bare <input> in flex even with
+                  min-w-0 — it forced the page wider than the screen. Wrapping
+                  it in a shrinkable div is the reliable fix. */}
+              <div className="flex-1 min-w-0">
+                <input
+                  value={tree.name}
+                  readOnly={!canEdit}
+                  onChange={(e) => updateTree((t) => ({ ...t, name: e.target.value }))}
+                  className="w-full font-semibold text-[15px] text-gray-800 bg-transparent truncate rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-blue-300"
+                />
+              </div>
               {canEdit ? (
                 <span
                   title={saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
@@ -586,8 +614,11 @@ export default function TreeView({ user }) {
               ) : (
                 <span title="View only" className="flex-shrink-0 text-amber-600"><Eye size={14} /></span>
               )}
-              <button title="Find person" onClick={() => setMobileSearch(true)} className="p-2 text-gray-500 flex-shrink-0"><Search size={17} /></button>
-              <button title="More actions" onClick={() => setShowMenu(true)} className="p-2 text-gray-500 flex-shrink-0"><MoreHorizontal size={19} /></button>
+              <button title="Find person" onClick={() => setMobileSearch(true)} className="p-2 text-gray-500 flex-shrink-0"><Search size={18} /></button>
+              <button onClick={() => setShowMenu(true)}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg flex-shrink-0 active:bg-blue-700">
+                Menu <ChevronDown size={14} />
+              </button>
             </>
           )}
         </div>
@@ -859,31 +890,50 @@ export default function TreeView({ user }) {
       {showMenu && (
         <div className="fixed inset-0 z-50 sm:hidden" onClick={() => setShowMenu(false)}>
           <div className="absolute inset-0 bg-black/40" />
-          <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl px-2 pt-1 pb-8 shadow-2xl"
+          <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl px-2 pt-1 pb-8 shadow-2xl max-h-[80vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}>
             <div className="w-10 h-1 rounded-full bg-gray-300 mx-auto my-2" />
+            <div className="flex items-center justify-between px-3 pb-1">
+              <span className="text-base font-bold text-gray-800 truncate">{tree.name}</span>
+              <button onClick={() => setShowMenu(false)} className="p-1.5 text-gray-400"><X size={17} /></button>
+            </div>
+
             {!person && (
               <>
-                <SheetRow icon={mode === "tree" ? Focus : Network}
-                  label={mode === "tree" ? "Focus on one person" : "Back to the whole tree"}
-                  onClick={() => { if (mode === "tree") enterFocus(); else setMode("tree"); setShowMenu(false); }} />
-                <SheetRow icon={GitCompareArrows} label="How are two people related?"
-                  onClick={() => { setMode("tree"); setCollapsed(new Set()); setRelMode(true); setShowMenu(false); }} />
-                <SheetRow icon={Maximize2} label="Fit tree to screen"
+                <SheetHeading>View</SheetHeading>
+                <SheetRow icon={Focus} label="Focus view" active={mode === "focus"}
+                  desc="One person and their immediate family — easiest on a phone"
+                  onClick={() => { if (mode !== "focus") enterFocus(); setShowMenu(false); }} />
+                <SheetRow icon={Network} label="Whole tree" active={mode === "tree"}
+                  desc="Every generation on one canvas — pinch and drag to explore"
+                  onClick={() => { setMode("tree"); setShowMenu(false); }} />
+                <SheetRow icon={Maximize2} label="Re-center the view"
+                  desc="Lost while panning? Bring the tree back on screen"
                   onClick={() => { fitView(); setShowMenu(false); }} />
+
+                <SheetHeading>Explore</SheetHeading>
+                <SheetRow icon={GitCompareArrows} label="How are two people related?"
+                  desc="Pick any two relatives and see the connection — cousin, aunt, in-law"
+                  onClick={() => { setMode("tree"); setCollapsed(new Set()); setRelMode(true); setShowMenu(false); }} />
               </>
             )}
+
+            <SheetHeading>Manage</SheetHeading>
             {role === "owner" && (
               <SheetRow icon={Share2} label="Share this tree"
+                desc="Invite family by email, as viewers or editors"
                 onClick={() => { setShowShare(true); setShowMenu(false); }} />
             )}
             <SheetRow icon={History} label="Change history"
+              desc="See who changed what, and restore any earlier version"
               onClick={() => { setShowHistory(true); setShowMenu(false); }} />
             {canEdit && (
               <SheetRow icon={Upload} label="Import a tree file"
+                desc="Replace this tree's contents from an exported backup"
                 onClick={() => { setShowMenu(false); fileRef.current.click(); }} />
             )}
-            <SheetRow icon={Download} label="Export this tree"
+            <SheetRow icon={Download} label="Export a backup"
+              desc="Download this tree as a file you can keep or re-import"
               onClick={() => { exportTree(); setShowMenu(false); }} />
           </div>
         </div>
