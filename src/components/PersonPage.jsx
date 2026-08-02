@@ -219,7 +219,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
               <span>{childCount} child{childCount !== 1 ? "ren" : ""}</span>
               <span>{siblings.length} sibling{siblings.length !== 1 ? "s" : ""}</span>
             </div>
-            {SOCIAL_PLATFORMS.some((s) => (person.socials?.[s.key] || "").trim()) && (
+            {isMember && SOCIAL_PLATFORMS.some((s) => (person.socials?.[s.key] || "").trim()) && (
               <div className="flex flex-wrap gap-1.5 mt-3">
                 {SOCIAL_PLATFORMS.map((s) => {
                   const val = (person.socials?.[s.key] || "").trim();
@@ -309,8 +309,8 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           </>
         )}
 
-        {/* Timeline */}
-        <Section title="Timeline">
+        {/* Timeline — members only; a life story is more than public trees need. */}
+        {isMember && <Section title="Timeline">
           <TimelineSection
             person={person}
             tree={tree}
@@ -319,10 +319,10 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
             onSelect={onSelect}
             onOpenAlbum={(albumId) => setViewer({ albumId, index: 0 })}
           />
-        </Section>
+        </Section>}
 
-        {/* Scrapbook */}
-        <Section
+        {/* Scrapbook — members only; family photos aren't for public browsing. */}
+        {isMember && <Section
           title="Scrapbook"
           right={canEdit && albums.length > 0 && (
             <div className="flex items-center gap-2">
@@ -369,7 +369,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
               ))}
             </div>
           )}
-        </Section>
+        </Section>}
 
         {/* Documents & records — invited members only; public visitors can't
             mint signed URLs for the private bucket anyway. */}
