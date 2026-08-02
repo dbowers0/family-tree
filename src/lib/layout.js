@@ -256,7 +256,15 @@ export const buildLayout = (data, collapsedSet) => {
       const railY = y + CH + 18 + bi * 14;
       const busY = TOP + (depth + 1) * (CH + VG) - 22;
       const first = kidCenters[0], last = kidCenters[kidCenters.length - 1];
-      const dropX = (first + last) / 2;
+      /* Drop straight down out of the couple wherever the children's bus
+         passes beneath them. Centring the drop between the first and last
+         child instead used to send the line sliding sideways before it fell —
+         up to a couple of hundred pixels, landing it in the middle of an
+         unrelated branch and adding a horizontal run that had no meaning.
+         Only when the couple sits outside their children's span does the line
+         need to travel, and then it goes no further than the nearest end. */
+      const lo = Math.min(first, last), hi = Math.max(first, last);
+      const dropX = Math.min(Math.max(ox, lo), hi);
       links.push({ pts: [[ox, oy], [ox, railY], [dropX, railY], [dropX, busY]], union: b.union });
       kidCenters.forEach((kc, ki) => {
         links.push({ pts: [[kc, busY], [kc, busY + 22]], relation: b.union.children.find((c) => c.personId === b.kids[ki].pid)?.relation });
@@ -378,18 +386,22 @@ export const buildLayout = (data, collapsedSet) => {
     });
   });
 
-  /* Route the detours in shared horizontal channels rather than each one
-     picking its own height. Every long link crossing a given generation gap
-     runs at the same y, so they read as a bundle of parallel rails instead of
-     a tangle at unrelated heights.
+  /* A child sitting in the row directly below its parents is the ordinary
+     case — it is only here because some other branch got to it first, not
+     because anything about the relationship is unusual. So draw it exactly
+     like a normal rail, on the same bus as its siblings. Since the siblings'
+     bus is at the same height and belongs to the same union, the two runs
+     join into a single continuous line rather than two lines at different
+     levels doing the same job.
 
-     A second level is only used when two runs in the same gap actually
-     overlap horizontally — the classic interval-scheduling assignment — so
-     links that could never be confused for one another stay on one line. */
+     Anything spanning more than one generation still needs its own channel. */
+  const sameRowBus = (d) => d.ky === d.py + CH + VG;
+
   const CHANNEL = 34, CHANNEL_GAP = 11;
   const byGap = new Map();
   detours.forEach((d) => {
     d.lower = Math.max(d.py, d.ky);           // the gap sits above the lower end
+    if (sameRowBus(d)) return;                // rides the sibling bus instead
     if (!byGap.has(d.lower)) byGap.set(d.lower, []);
     byGap.get(d.lower).push(d);
   });
@@ -406,6 +418,14 @@ export const buildLayout = (data, collapsedSet) => {
   });
 
   detours.forEach((d) => {
+    if (sameRowBus(d)) {
+      const busY = d.ky - 22;
+      links.push({
+        pts: [[d.px, d.py + CH], [d.px, busY], [d.kx, busY], [d.kx, d.ky]],
+        union: d.union, relation: d.relation,
+      });
+      return;
+    }
     const midY = d.lower - CHANNEL - d.lane * CHANNEL_GAP;
     const down = d.ky >= d.py;
     const startY = down ? d.py + CH : d.py;
