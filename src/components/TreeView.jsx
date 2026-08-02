@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, Download, Upload, ChevronLeft, Users,
-  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X, Network, Focus, History, GitCompareArrows,
+  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X, Network, Focus, History, GitCompareArrows, MoreHorizontal,
 } from "lucide-react";
 import * as api from "../lib/api";
 import { supabase } from "../lib/supabase";
@@ -15,6 +15,15 @@ import { Avatar, ringColor, Modal, PersonModalForm, AddChildForm, AddParentsForm
 import PersonPage from "./PersonPage";
 import ShareModal from "./ShareModal";
 import HistoryModal from "./HistoryModal";
+
+/* One labeled row in the mobile actions sheet — icon + name, so every
+   action is self-explanatory on a phone. */
+const SheetRow = ({ icon: Icon, label, onClick }) => (
+  <button onClick={onClick} className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-gray-50 active:bg-gray-100 text-left">
+    <span className="w-9 h-9 rounded-lg bg-gray-100 text-gray-600 flex items-center justify-center flex-shrink-0"><Icon size={17} /></span>
+    <span className="text-sm font-medium text-gray-800">{label}</span>
+  </button>
+);
 
 export default function TreeView({ user }) {
   const { id } = useParams();
@@ -34,6 +43,9 @@ export default function TreeView({ user }) {
   const [showHistory, setShowHistory] = useState(false);
   const [relMode, setRelMode] = useState(false);
   const [relPick, setRelPick] = useState([]); // up to two person ids
+  const [mobileSearch, setMobileSearch] = useState(false); // phone: search takes over the top bar
+  const [showMenu, setShowMenu] = useState(false); // phone: "⋯" actions sheet
+  const mobileSearchRef = useRef(null);
   const [query, setQuery] = useState("");
   const [focusId, setFocusId] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
@@ -224,8 +236,17 @@ export default function TreeView({ user }) {
   const fitView = () => {
     const el = canvasRef.current; if (!el || !layout) return;
     const r = el.getBoundingClientRect();
-    const z = Math.min(ZMAX, Math.max(ZMIN, Math.min(r.width / layout.w, r.height / layout.h, 1)));
-    setView({ z, x: (r.width - layout.w * z) / 2, y: Math.max(10, (r.height - layout.h * z) / 2) });
+    // On phones a wide tree "fits" at an unreadably tiny zoom, stranded in the
+    // middle of the screen. Enforce a readable floor and anchor near the top —
+    // panning sideways beats squinting.
+    const floor = r.width < 640 ? 0.45 : ZMIN;
+    const fitZ = Math.min(r.width / layout.w, r.height / layout.h, 1);
+    const z = Math.min(ZMAX, Math.max(floor, fitZ));
+    setView({
+      z,
+      x: (r.width - layout.w * z) / 2, // wider than screen -> centered, pan for the rest
+      y: layout.h * z <= r.height ? Math.max(16, (r.height - layout.h * z) / 3) : 16,
+    });
   };
 
   // fit once each time a tree opens
@@ -359,6 +380,7 @@ export default function TreeView({ user }) {
 
   const jumpTo = (p) => {
     setQuery("");
+    setMobileSearch(false);
     setSelected(null); // leave any profile page, back to the canvas
     if (mode === "focus") { setCenterId(p.id); return; }
     // expand every collapsed ancestor so the person is actually rendered
@@ -527,7 +549,51 @@ export default function TreeView({ user }) {
   return (
     <div className="h-screen flex flex-col bg-gray-100 overflow-hidden">
       {/* Toolbar */}
-      <div className="flex items-center gap-1.5 sm:gap-3 px-2 sm:px-4 py-2.5 bg-white border-b border-gray-200 z-10 overflow-x-auto [&>*]:shrink-0">
+      <div className="bg-white border-b border-gray-200 z-10">
+
+        {/* Phone bar: one fixed row — everything else lives in the ⋯ sheet */}
+        <div className="flex sm:hidden items-center gap-1.5 px-2 py-2.5">
+          {mobileSearch ? (
+            <>
+              <Search size={15} className="text-gray-400 flex-shrink-0 ml-1" />
+              <input
+                ref={mobileSearchRef}
+                value={query}
+                autoFocus
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Find person…"
+                className="flex-1 min-w-0 py-1.5 text-sm focus:outline-none"
+              />
+              <button onClick={() => { setMobileSearch(false); setQuery(""); }}
+                className="text-sm text-blue-600 px-2 flex-shrink-0">Cancel</button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => navigate("/")} className="p-1.5 text-gray-600 flex-shrink-0"><ChevronLeft size={18} /></button>
+              <input
+                value={tree.name}
+                readOnly={!canEdit}
+                onChange={(e) => updateTree((t) => ({ ...t, name: e.target.value }))}
+                className="font-semibold text-gray-800 bg-transparent flex-1 min-w-0 truncate rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-blue-300"
+              />
+              {canEdit ? (
+                <span
+                  title={saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
+                  className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                    saveState === "saving" ? "bg-amber-400 animate-pulse" : saveState === "error" ? "bg-red-500" : "bg-emerald-500"
+                  }`}
+                />
+              ) : (
+                <span title="View only" className="flex-shrink-0 text-amber-600"><Eye size={14} /></span>
+              )}
+              <button title="Find person" onClick={() => setMobileSearch(true)} className="p-2 text-gray-500 flex-shrink-0"><Search size={17} /></button>
+              <button title="More actions" onClick={() => setShowMenu(true)} className="p-2 text-gray-500 flex-shrink-0"><MoreHorizontal size={19} /></button>
+            </>
+          )}
+        </div>
+
+        {/* Desktop bar */}
+        <div className="hidden sm:flex items-center gap-3 px-4 py-2.5">
         <button onClick={() => navigate("/")} className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 flex-shrink-0"><ChevronLeft size={17} /><span className="hidden sm:inline"> Trees</span></button>
         <input
           value={tree.name}
@@ -537,18 +603,9 @@ export default function TreeView({ user }) {
         />
         <span className="text-xs text-gray-400 hidden sm:inline">{Object.keys(tree.people).length} people</span>
         {canEdit ? (
-          <>
-            {/* phones get a status dot; the text only appears from sm up */}
-            <span
-              title={saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
-              className={`sm:hidden w-2 h-2 rounded-full ${
-                saveState === "saving" ? "bg-amber-400 animate-pulse" : saveState === "error" ? "bg-red-500" : "bg-emerald-500"
-              }`}
-            />
-            <span className={`text-xs hidden sm:inline ${saveState === "error" ? "text-red-500" : "text-gray-400"}`}>
-              {saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
-            </span>
-          </>
+          <span className={`text-xs ${saveState === "error" ? "text-red-500" : "text-gray-400"}`}>
+            {saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
+          </span>
         ) : (
           <span className="flex items-center gap-1 text-xs text-amber-600 bg-amber-50 rounded-full px-2 py-0.5"><Eye size={11} /> View only</span>
         )}
@@ -562,34 +619,6 @@ export default function TreeView({ user }) {
             placeholder="Find person…"
             className="pl-7 pr-2 py-1.5 text-sm border border-gray-300 rounded-lg w-36 sm:w-52 focus:outline-none focus:ring-2 focus:ring-blue-400"
           />
-          {query.trim() && (() => {
-            // Portal to <body>: the toolbar is a horizontal scroll container,
-            // and mobile browsers clip or misstack position:fixed elements
-            // rendered inside one. Escaping the container fixes both.
-            const r = searchInputRef.current?.getBoundingClientRect();
-            const style = {
-              position: "fixed",
-              top: (r?.bottom ?? 48) + 6,
-              left: Math.max(8, Math.min(r?.left ?? 8, window.innerWidth - 272)),
-              zIndex: 100,
-            };
-            return createPortal(
-              results.length > 0 ? (
-                <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg max-h-80 overflow-y-auto py-1">
-                  {results.map((p) => (
-                    <div key={p.id} onMouseDown={() => jumpTo(p)}>
-                      <PersonChipButton p={p} />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg px-3 py-2 text-sm text-gray-400">
-                  No one matches "{query.trim()}"
-                </div>
-              ),
-              document.body
-            );
-          })()}
         </div>
         <div className="flex-1" />
         {!person && (
@@ -630,6 +659,37 @@ export default function TreeView({ user }) {
         )}
         <button title="Change history" onClick={() => setShowHistory(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><History size={14} /><span className="hidden sm:inline"> History</span></button>
         <button onClick={exportTree} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Download size={14} /><span className="hidden sm:inline"> Export</span></button>
+        </div>
+
+        {/* Search results — portalled to <body> so neither the phone bar nor the
+            desktop bar can clip or stack it behind the canvas. */}
+        {query.trim() && (() => {
+          const dr = searchInputRef.current?.getBoundingClientRect();
+          const mr = mobileSearchRef.current?.getBoundingClientRect();
+          const r = dr && dr.width > 0 ? dr : mr; // whichever input is actually visible
+          const style = {
+            position: "fixed",
+            top: (r?.bottom ?? 48) + 6,
+            left: Math.max(8, Math.min(r?.left ?? 8, window.innerWidth - 272)),
+            zIndex: 100,
+          };
+          return createPortal(
+            results.length > 0 ? (
+              <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg max-h-80 overflow-y-auto py-1">
+                {results.map((p) => (
+                  <div key={p.id} onMouseDown={() => jumpTo(p)}>
+                    <PersonChipButton p={p} />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg px-3 py-2 text-sm text-gray-400">
+                No one matches "{query.trim()}"
+              </div>
+            ),
+            document.body
+          );
+        })()}
       </div>
 
       <div className="flex-1 flex overflow-hidden">
@@ -791,6 +851,40 @@ export default function TreeView({ user }) {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile actions sheet */}
+      {showMenu && (
+        <div className="fixed inset-0 z-50 sm:hidden" onClick={() => setShowMenu(false)}>
+          <div className="absolute inset-0 bg-black/40" />
+          <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl px-2 pt-1 pb-8 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="w-10 h-1 rounded-full bg-gray-300 mx-auto my-2" />
+            {!person && (
+              <>
+                <SheetRow icon={mode === "tree" ? Focus : Network}
+                  label={mode === "tree" ? "Focus on one person" : "Back to the whole tree"}
+                  onClick={() => { if (mode === "tree") enterFocus(); else setMode("tree"); setShowMenu(false); }} />
+                <SheetRow icon={GitCompareArrows} label="How are two people related?"
+                  onClick={() => { setMode("tree"); setCollapsed(new Set()); setRelMode(true); setShowMenu(false); }} />
+                <SheetRow icon={Maximize2} label="Fit tree to screen"
+                  onClick={() => { fitView(); setShowMenu(false); }} />
+              </>
+            )}
+            {role === "owner" && (
+              <SheetRow icon={Share2} label="Share this tree"
+                onClick={() => { setShowShare(true); setShowMenu(false); }} />
+            )}
+            <SheetRow icon={History} label="Change history"
+              onClick={() => { setShowHistory(true); setShowMenu(false); }} />
+            {canEdit && (
+              <SheetRow icon={Upload} label="Import a tree file"
+                onClick={() => { setShowMenu(false); fileRef.current.click(); }} />
+            )}
+            <SheetRow icon={Download} label="Export this tree"
+              onClick={() => { exportTree(); setShowMenu(false); }} />
           </div>
         </div>
       )}
