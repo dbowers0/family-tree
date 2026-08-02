@@ -321,7 +321,7 @@ export const buildLayout = (data, collapsedSet) => {
     nodes.some((n) => !exempt.has(n.id) &&
       Math.abs(n.y - y) < CH && x < n.x + CW + HG && n.x < x + CW + HG);
 
-  let lane = 0;
+  const detours = [];   // links that need routing, collected before drawing
   unions.forEach((u) => {
     u.children.forEach((c) => {
       if (drawnChild.has(`${u.id}:${c.personId}`)) return;
@@ -365,17 +365,54 @@ export const buildLayout = (data, collapsedSet) => {
         }
       }
 
-      // couldn't lift them — route the link instead
-      const px = pnodes.reduce((sum, n) => sum + n.x + CW / 2, 0) / pnodes.length;
-      const py = Math.max(...pnodes.map((n) => n.y));
-      const kx = kid.x + CW / 2;
-      const down = kid.y >= py;
-      const startY = down ? py + CH : py;
-      const endY = down ? kid.y : kid.y + CH;
-      const midY = down ? startY + 26 + (lane % 4) * 9 : startY - 26 - (lane % 4) * 9;
-      lane++;
-      links.push({ pts: [[px, startY], [px, midY], [kx, midY], [kx, endY]], union: u, relation: c.relation, crossLink: true });
+      // couldn't lift them — note it, and route them all together below
+      detours.push({
+        union: u,
+        relation: c.relation,
+        px: pnodes.reduce((sum, n) => sum + n.x + CW / 2, 0) / pnodes.length,
+        py: Math.max(...pnodes.map((n) => n.y)),
+        kx: kid.x + CW / 2,
+        ky: kid.y,
+      });
       connectedUnions.add(u.id);
+    });
+  });
+
+  /* Route the detours in shared horizontal channels rather than each one
+     picking its own height. Every long link crossing a given generation gap
+     runs at the same y, so they read as a bundle of parallel rails instead of
+     a tangle at unrelated heights.
+
+     A second level is only used when two runs in the same gap actually
+     overlap horizontally — the classic interval-scheduling assignment — so
+     links that could never be confused for one another stay on one line. */
+  const CHANNEL = 34, CHANNEL_GAP = 11;
+  const byGap = new Map();
+  detours.forEach((d) => {
+    d.lower = Math.max(d.py, d.ky);           // the gap sits above the lower end
+    if (!byGap.has(d.lower)) byGap.set(d.lower, []);
+    byGap.get(d.lower).push(d);
+  });
+
+  byGap.forEach((list) => {
+    list.forEach((d) => { d.l = Math.min(d.px, d.kx); d.r = Math.max(d.px, d.kx); });
+    list.sort((a, b) => a.l - b.l);
+    const laneEnd = [];                        // rightmost x used by each level
+    list.forEach((d) => {
+      let i = laneEnd.findIndex((end) => d.l > end + HG);
+      if (i === -1) { i = laneEnd.length; laneEnd.push(d.r); } else laneEnd[i] = d.r;
+      d.lane = i;
+    });
+  });
+
+  detours.forEach((d) => {
+    const midY = d.lower - CHANNEL - d.lane * CHANNEL_GAP;
+    const down = d.ky >= d.py;
+    const startY = down ? d.py + CH : d.py;
+    const endY = down ? d.ky : d.ky + CH;
+    links.push({
+      pts: [[d.px, startY], [d.px, midY], [d.kx, midY], [d.kx, endY]],
+      union: d.union, relation: d.relation, crossLink: true,
     });
   });
 
