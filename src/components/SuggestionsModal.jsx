@@ -20,7 +20,7 @@ function buildNotes(st, hidden) {
   if (st.alreadyMine) n.push(`${st.alreadyMine} relative${s(st.alreadyMine)} looked like someone already in your tree.`);
   if (st.siblingNoParents) n.push(`Siblings were skipped for ${st.siblingNoParents} person${st.siblingNoParents === 1 ? "" : "s"} whose parents aren't in your tree yet — siblings attach through shared parents, so add a parent and scan again.`);
   if (st.parentSlotsFull) n.push(`Parents were skipped for ${st.parentSlotsFull} person${st.parentSlotsFull === 1 ? "" : "s"} who already has two.`);
-  if (hidden) n.push(`${hidden} suggestion${s(hidden)} you already accepted or dismissed ${hidden === 1 ? "was" : "were"} left out.`);
+  if (hidden) n.push(`${hidden} suggestion${s(hidden)} you dismissed before ${hidden === 1 ? "was" : "were"} left out.`);
   return n;
 }
 
@@ -62,11 +62,16 @@ export default function SuggestionsModal({ tree, onClose, onApply }) {
         setPhase("done"); return;
       }
 
-      // 2) pull each candidate's public (redacted) copy and match against it
+      /* Only "dismissed" is remembered. An accepted suggestion filters itself
+         out next time — the person is now in the tree, so the matcher won't
+         propose them again. Honouring the accepted rows as well meant that
+         undoing an accept (restoring an older version, or just deleting the
+         person) left the suggestion permanently suppressed with no way to get
+         it back. That is why Pamela's parents never reappeared. */
       const decided = new Set(
-        (await api.listSuggestionFeedback(tree.id)).map(
-          (f) => `${f.person_id}:${f.source_tree_id}:${f.source_person_id}:${f.kind}`
-        )
+        (await api.listSuggestionFeedback(tree.id))
+          .filter((f) => f.status === "dismissed")
+          .map((f) => `${f.person_id}:${f.source_tree_id}:${f.source_person_id}:${f.kind}`)
       );
 
       const found = [];

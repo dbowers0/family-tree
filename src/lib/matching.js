@@ -169,6 +169,13 @@ function corroborations(mineN, theirsN) {
   return hits;
 }
 
+/* Neighbour buckets are plural; a suggestion names one relative, so it's
+   singular. Spelled out rather than derived, because stripping a trailing "s"
+   silently leaves "children" as "children" — English has irregular plurals and
+   the consumer was matching on "child". That mismatch fell through every
+   branch of the apply step and dropped unlinked people into the tree. */
+const REL_SINGULAR = { parents: "parent", spouses: "spouse", children: "child", siblings: "sibling" };
+
 /* Fields worth copying across. Prose (bio, notes) is deliberately excluded —
    it's someone else's writing about your relative. */
 const FILLABLE = ["middleName", "birthDate", "birthPlace", "deathDate", "burialPlace", "occupation"];
@@ -230,7 +237,7 @@ export function findSuggestions(myTree, theirTree, { treeId, treeName } = {}, st
       sourceTreeName: treeName,
       sourcePersonId: best.theirId,
       confidence: Math.min(100, best.score + corrob.length * 10),
-      corroborations: corrob.map((c) => `${c.relation.replace(/s$/, "")} ${fullName(c.mine)}`),
+      corroborations: corrob.map((c) => `${REL_SINGULAR[c.relation]} ${fullName(c.mine)}`),
     };
 
     // 1) relatives they have that I don't
@@ -247,7 +254,7 @@ export function findSuggestions(myTree, theirTree, { treeId, treeName } = {}, st
         out.push({
           ...base,
           kind: "relative",
-          relation: rel.replace(/s$/, ""),      // parent | spouse | child | sibling
+          relation: REL_SINGULAR[rel],          // parent | spouse | child | sibling
           subjectPersonId: t.id,
           person: t,
         });
