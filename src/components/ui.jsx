@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { fullName, initials, avatarColor, lifespan } from "../lib/model";
 
@@ -26,24 +26,42 @@ export const TSelect = (props) => (
   <select {...props} className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-400" />
 );
 
-export const Modal = ({ title, onClose, children }) => (
-  <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onMouseDown={onClose}>
-    <div className="bg-white rounded-xl shadow-2xl w-96 max-w-full max-h-full overflow-y-auto p-5" onMouseDown={(e) => e.stopPropagation()}>
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="font-semibold text-gray-800">{title}</h3>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
+export const Modal = ({ title, onClose, children }) => {
+  const panelRef = useRef(null);
+  useEffect(() => {
+    // Focus the dialog on open, close on Escape, and hand focus back to
+    // whatever opened it — keeps keyboard and screen-reader users oriented.
+    const opener = document.activeElement;
+    panelRef.current?.focus();
+    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      opener?.focus?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onMouseDown={onClose}>
+      <div ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}
+        className="bg-white rounded-xl shadow-2xl w-96 max-w-full max-h-full overflow-y-auto p-5 focus:outline-none"
+        onMouseDown={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="font-semibold text-gray-800">{title}</h3>
+          <button aria-label="Close" onClick={onClose} className="p-2 -m-2 text-gray-400 hover:text-gray-600"><X size={18} /></button>
+        </div>
+        {children}
       </div>
-      {children}
     </div>
-  </div>
-);
+  );
+};
 
 export const PersonChipButton = ({ p, sub, onClick }) => (
   <button onClick={onClick} className="flex items-center gap-2.5 text-left px-2.5 py-2 rounded-lg hover:bg-gray-100 w-full">
     <Avatar p={p} size={34} />
     <div className="min-w-0">
       <div className="text-sm font-medium text-gray-800 truncate">{fullName(p)}</div>
-      <div className="text-xs text-gray-400 truncate">{sub || lifespan(p)}</div>
+      <div className="text-xs text-gray-500 truncate">{sub || lifespan(p)}</div>
     </div>
   </button>
 );

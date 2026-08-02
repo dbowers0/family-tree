@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, Download, Upload, ChevronLeft, Users,
-  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X, Network, Focus, History, GitCompareArrows, MoreHorizontal,
+  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X, Network, Focus, History, GitCompareArrows,
 } from "lucide-react";
 import * as api from "../lib/api";
 import { supabase } from "../lib/supabase";
@@ -33,7 +33,7 @@ const SheetRow = ({ icon: Icon, label, desc, active, onClick }) => (
 );
 
 const SheetHeading = ({ children }) => (
-  <div className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{children}</div>
+  <div className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{children}</div>
 );
 
 export default function TreeView({ user }) {
@@ -391,6 +391,20 @@ export default function TreeView({ user }) {
 
   const exitRelMode = () => { setRelMode(false); setRelPick([]); };
 
+  /* Escape backs out of transient mobile/relate UI, nearest layer first. */
+  useEffect(() => {
+    if (!showMenu && !mobileSearch && !relMode) return;
+    const h = (e) => {
+      if (e.key !== "Escape") return;
+      if (showMenu) setShowMenu(false);
+      else if (mobileSearch) { setMobileSearch(false); setQuery(""); }
+      else exitRelMode();
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showMenu, mobileSearch, relMode]);
+
   /* ---------- find person ---------- */
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -564,7 +578,7 @@ export default function TreeView({ user }) {
     );
   }
   if (!tree || !layout) {
-    return <div className="min-h-screen bg-gray-100 flex items-center justify-center text-gray-400">Loading tree…</div>;
+    return <div className="min-h-screen bg-gray-100 flex items-center justify-center text-gray-500">Loading tree…</div>;
   }
 
   const empty = Object.keys(tree.people).length === 0;
@@ -581,6 +595,7 @@ export default function TreeView({ user }) {
               <Search size={15} className="text-gray-400 flex-shrink-0 ml-1" />
               <input
                 ref={mobileSearchRef}
+                aria-label="Find person"
                 value={query}
                 autoFocus
                 onChange={(e) => setQuery(e.target.value)}
@@ -592,12 +607,13 @@ export default function TreeView({ user }) {
             </>
           ) : (
             <>
-              <button onClick={() => navigate("/")} className="p-1.5 text-gray-600 flex-shrink-0"><ChevronLeft size={18} /></button>
+              <button aria-label="Back to my trees" onClick={() => navigate("/")} className="min-w-[44px] min-h-[44px] -my-1 flex items-center justify-center text-gray-600 flex-shrink-0"><ChevronLeft size={18} /></button>
               {/* iOS Safari won't shrink a bare <input> in flex even with
                   min-w-0 — it forced the page wider than the screen. Wrapping
                   it in a shrinkable div is the reliable fix. */}
               <div className="flex-1 min-w-0">
                 <input
+                  aria-label="Tree name"
                   value={tree.name}
                   readOnly={!canEdit}
                   onChange={(e) => updateTree((t) => ({ ...t, name: e.target.value }))}
@@ -606,6 +622,8 @@ export default function TreeView({ user }) {
               </div>
               {canEdit ? (
                 <span
+                  role="status"
+                  aria-label={saveState === "saving" ? "Saving" : saveState === "error" ? "Save failed" : "Saved"}
                   title={saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
                   className={`w-2 h-2 rounded-full flex-shrink-0 ${
                     saveState === "saving" ? "bg-amber-400 animate-pulse" : saveState === "error" ? "bg-red-500" : "bg-emerald-500"
@@ -614,9 +632,9 @@ export default function TreeView({ user }) {
               ) : (
                 <span title="View only" className="flex-shrink-0 text-amber-600"><Eye size={14} /></span>
               )}
-              <button title="Find person" onClick={() => setMobileSearch(true)} className="p-2 text-gray-500 flex-shrink-0"><Search size={18} /></button>
+              <button aria-label="Find person" title="Find person" onClick={() => setMobileSearch(true)} className="min-w-[44px] min-h-[44px] -my-1 flex items-center justify-center text-gray-500 flex-shrink-0"><Search size={18} /></button>
               <button onClick={() => setShowMenu(true)}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg flex-shrink-0 active:bg-blue-700">
+                className="flex items-center gap-1 px-3 min-h-[40px] text-sm font-medium text-white bg-blue-600 rounded-lg flex-shrink-0 active:bg-blue-700">
                 Menu <ChevronDown size={14} />
               </button>
             </>
@@ -627,14 +645,15 @@ export default function TreeView({ user }) {
         <div className="hidden sm:flex items-center gap-3 px-4 py-2.5">
         <button onClick={() => navigate("/")} className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 flex-shrink-0"><ChevronLeft size={17} /><span className="hidden sm:inline"> Trees</span></button>
         <input
+          aria-label="Tree name"
           value={tree.name}
           readOnly={!canEdit}
           onChange={(e) => updateTree((t) => ({ ...t, name: e.target.value }))}
           className="font-semibold text-gray-800 bg-transparent border border-transparent hover:border-gray-300 focus:border-blue-400 rounded px-2 py-0.5 focus:outline-none min-w-0 w-28 sm:w-64"
         />
-        <span className="text-xs text-gray-400 hidden sm:inline">{Object.keys(tree.people).length} people</span>
+        <span className="text-xs text-gray-500 hidden sm:inline">{Object.keys(tree.people).length} people</span>
         {canEdit ? (
-          <span className={`text-xs ${saveState === "error" ? "text-red-500" : "text-gray-400"}`}>
+          <span className={`text-xs ${saveState === "error" ? "text-red-500" : "text-gray-500"}`}>
             {saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
           </span>
         ) : (
@@ -644,6 +663,7 @@ export default function TreeView({ user }) {
           <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
           <input
             ref={searchInputRef}
+            aria-label="Find person"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onBlur={() => setTimeout(() => setQuery(""), 200)}
@@ -676,7 +696,7 @@ export default function TreeView({ user }) {
               }`}>
               <GitCompareArrows size={14} /><span className="hidden sm:inline">Relate</span>
             </button>
-            <button title="Fit tree to screen" onClick={fitView} className="p-1.5 mr-1 text-gray-500 hover:bg-gray-100 rounded"><Maximize2 size={15} /></button>
+            <button aria-label="Fit tree to screen" title="Fit tree to screen" onClick={fitView} className="p-1.5 mr-1 text-gray-500 hover:bg-gray-100 rounded"><Maximize2 size={15} /></button>
           </>
         )}
         {role === "owner" && (
@@ -708,13 +728,11 @@ export default function TreeView({ user }) {
             results.length > 0 ? (
               <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg max-h-80 overflow-y-auto py-1">
                 {results.map((p) => (
-                  <div key={p.id} onMouseDown={() => jumpTo(p)}>
-                    <PersonChipButton p={p} />
-                  </div>
+                  <PersonChipButton key={p.id} p={p} onClick={() => jumpTo(p)} />
                 ))}
               </div>
             ) : (
-              <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg px-3 py-2 text-sm text-gray-400">
+              <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg px-3 py-2 text-sm text-gray-500">
                 No one matches "{query.trim()}"
               </div>
             ),
@@ -740,7 +758,7 @@ export default function TreeView({ user }) {
           <div ref={canvasRef} style={{ touchAction: "none" }} className="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing select-none"
             onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={() => (dragRef.current = null)}>
             {empty ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400">
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-500">
                 <Users size={40} className="mb-3" />
                 <p className="mb-4">This tree is empty.</p>
                 {canEdit && (
@@ -750,7 +768,7 @@ export default function TreeView({ user }) {
               </div>
             ) : (
               <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, transformOrigin: "0 0", width: layout.w, height: layout.h, position: "relative", transition: animating ? "transform 450ms ease-in-out" : undefined }}>
-                <svg width={layout.w} height={layout.h} className={`absolute top-0 left-0 pointer-events-none ${animating ? "opacity-0" : "opacity-100 transition-opacity duration-300"}`}>
+                <svg aria-hidden="true" width={layout.w} height={layout.h} className={`absolute top-0 left-0 pointer-events-none ${animating ? "opacity-0" : "opacity-100 transition-opacity duration-300"}`}>
                   {layout.links.map((l, i) => (
                     <polyline key={i} points={l.pts.map((p) => p.join(",")).join(" ")} fill="none"
                       stroke={l.relation && l.relation !== "biological" ? "#a78bfa" : "#9ca3af"}
@@ -773,14 +791,19 @@ export default function TreeView({ user }) {
                   const hasKids = tree.unions.some((u) => u.partners.includes(n.id) && u.children.length > 0);
                   const isCollapsed = collapsed.has(n.id);
                   const desc = isCollapsed ? countDescendants(tree, n.id) : 0;
+                  const openCard = () => {
+                    if (relMode) { pickForRelationship(n.id); return; }
+                    if (mode === "focus" && n.id !== centerId) setCenterId(n.id);
+                    else setSelected(n.id);
+                  };
                   return (
                     <div key={n.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${fullName(p)}${lifespan(p) ? ", " + lifespan(p) : ""} — ${relMode ? "select for relationship" : "open profile"}`}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCard(); } }}
                       onMouseDown={(e) => e.stopPropagation()}
-                      onClick={() => {
-                        if (relMode) { pickForRelationship(n.id); return; }
-                        if (mode === "focus" && n.id !== centerId) setCenterId(n.id);
-                        else setSelected(n.id);
-                      }}
+                      onClick={openCard}
                       style={{ position: "absolute", left: n.x, top: n.y, width: CW, height: CH, transition: "left 450ms ease-in-out, top 450ms ease-in-out" }}
                       className={`relative bg-white rounded-xl border-2 shadow-sm cursor-pointer hover:shadow-md px-2 pt-3 pb-1.5 flex flex-col items-center text-center ${
                         relMode && relPick.includes(n.id) ? "border-violet-500 ring-4 ring-violet-200"
@@ -804,11 +827,13 @@ export default function TreeView({ user }) {
                       <Avatar p={p} size={56} text="text-lg" className={`ring-2 ring-offset-2 ${ringColor(p.gender)}`} />
                       <div className="mt-2 w-full text-sm font-semibold text-gray-800 leading-tight line-clamp-2 break-words">{fullName(p)}</div>
                       <div className="text-xs text-gray-500 mt-0.5">{lifespan(p)}</div>
-                      {p.occupation && <div className="w-full text-xs text-gray-400 truncate">{p.occupation}</div>}
+                      {p.occupation && <div className="w-full text-xs text-gray-500 truncate">{p.occupation}</div>}
                       <div className="flex-1" />
                       {hasKids && n.anchor && mode === "tree" && (
-                        <button onClick={(e) => { e.stopPropagation(); toggleCollapse(n.id); }}
-                          className="flex items-center gap-0.5 text-xs text-blue-600 hover:bg-blue-50 rounded px-1.5">
+                        <button
+                          aria-label={isCollapsed ? `Show ${desc} hidden relatives` : "Hide this branch"}
+                          onClick={(e) => { e.stopPropagation(); toggleCollapse(n.id); }}
+                          className="flex items-center gap-0.5 text-xs text-blue-600 hover:bg-blue-50 rounded px-2 py-1">
                           {isCollapsed ? <><ChevronDown size={12} />{desc}</> : <ChevronUp size={12} />}
                         </button>
                       )}
@@ -852,7 +877,7 @@ export default function TreeView({ user }) {
                       <b>{fullName(tree.people[relPick[1]] ?? {})}</b> is{" "}
                       <b>{fullName(tree.people[relPick[0]] ?? {})}</b>'s{" "}
                       <span className="text-violet-700 font-semibold">{relResult.label}</span>
-                      {relResult.note ? <span className="text-gray-400"> ({relResult.note})</span> : null}.
+                      {relResult.note ? <span className="text-gray-500"> ({relResult.note})</span> : null}.
                     </div>
                     {relResult.detail && (
                       <div className="text-xs text-gray-500 mt-1">{relResult.detail}</div>
@@ -877,7 +902,7 @@ export default function TreeView({ user }) {
                     Clear
                   </button>
                 )}
-                <button onClick={exitRelMode} className="p-1.5 text-gray-400 hover:text-gray-700 rounded hover:bg-gray-100">
+                <button aria-label="Exit relationship mode" onClick={exitRelMode} className="p-1.5 text-gray-400 hover:text-gray-700 rounded hover:bg-gray-100">
                   <X size={15} />
                 </button>
               </div>
@@ -890,12 +915,12 @@ export default function TreeView({ user }) {
       {showMenu && (
         <div className="fixed inset-0 z-50 sm:hidden" onClick={() => setShowMenu(false)}>
           <div className="absolute inset-0 bg-black/40" />
-          <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl px-2 pt-1 pb-8 shadow-2xl max-h-[80vh] overflow-y-auto"
+          <div role="dialog" aria-modal="true" aria-label="Tree menu" className="absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl px-2 pt-1 pb-8 shadow-2xl max-h-[80vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}>
             <div className="w-10 h-1 rounded-full bg-gray-300 mx-auto my-2" />
             <div className="flex items-center justify-between px-3 pb-1">
               <span className="text-base font-bold text-gray-800 truncate">{tree.name}</span>
-              <button onClick={() => setShowMenu(false)} className="p-1.5 text-gray-400"><X size={17} /></button>
+              <button aria-label="Close menu" onClick={() => setShowMenu(false)} className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-400"><X size={17} /></button>
             </div>
 
             {!person && (
@@ -944,7 +969,7 @@ export default function TreeView({ user }) {
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-gray-900 text-white rounded-full pl-4 pr-2 py-2 shadow-lg">
           <span className="text-sm">Removed {undoState.name}</span>
           <button onClick={undoRemove} className="text-sm font-semibold text-amber-300 hover:text-amber-200 px-2">Undo</button>
-          <button onClick={() => setUndoState(null)} className="p-1 text-gray-400 hover:text-white"><X size={14} /></button>
+          <button aria-label="Dismiss" onClick={() => setUndoState(null)} className="p-1 text-gray-400 hover:text-white"><X size={14} /></button>
         </div>
       )}
 

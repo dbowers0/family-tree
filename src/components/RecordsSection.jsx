@@ -93,7 +93,7 @@ export default function RecordsSection({ person, canEdit, onRecordUpload, update
           disabled={!canEdit || busy}
           className="w-full border-2 border-dashed border-gray-200 rounded-xl py-10 px-6 text-center transition-colors enabled:hover:border-blue-300 enabled:hover:bg-blue-50 enabled:cursor-pointer">
           <Paperclip size={26} className="mx-auto text-gray-300 mb-2" />
-          <p className="text-sm text-gray-400">
+          <p className="text-sm text-gray-500">
             {canEdit
               ? "Attach a birth certificate, census page, marriage licence — PDFs or scans."
               : "No records attached yet."}
@@ -120,18 +120,18 @@ export default function RecordsSection({ person, canEdit, onRecordUpload, update
                       <span className="text-[10px] font-medium text-gray-600 bg-gray-100 rounded-full px-1.5 py-0.5">
                         {recordTypeLabel(rec.type)}
                       </span>
-                      {rec.date && <span className="text-xs text-gray-400">{yr(rec.date)}</span>}
-                      {rec.size ? <span className="text-xs text-gray-300">· {prettySize(rec.size)}</span> : null}
+                      {rec.date && <span className="text-xs text-gray-500">{yr(rec.date)}</span>}
+                      {rec.size ? <span className="text-xs text-gray-500">· {prettySize(rec.size)}</span> : null}
                     </div>
                     {rec.notes && <p className="text-xs text-gray-500 mt-1 whitespace-pre-wrap">{rec.notes}</p>}
                   </div>
 
                   {canEdit && (
                     <div className="flex gap-0.5 flex-shrink-0">
-                      <button title="Edit details" onClick={() => setEditing(editing === rec.id ? null : rec.id)}
-                        className="p-1.5 text-gray-400 hover:text-blue-600 rounded hover:bg-gray-100"><Pencil size={14} /></button>
-                      <button title="Remove" onClick={() => remove(rec)}
-                        className="p-1.5 text-gray-400 hover:text-red-600 rounded hover:bg-gray-100"><Trash2 size={14} /></button>
+                      <button aria-label="Edit record details" title="Edit details" onClick={() => setEditing(editing === rec.id ? null : rec.id)}
+                        className="p-2.5 text-gray-500 hover:text-blue-600 rounded hover:bg-gray-100"><Pencil size={14} /></button>
+                      <button aria-label="Remove record" title="Remove" onClick={() => remove(rec)}
+                        className="p-2.5 text-gray-500 hover:text-red-600 rounded hover:bg-gray-100"><Trash2 size={14} /></button>
                     </div>
                   )}
                 </div>
@@ -174,7 +174,7 @@ export default function RecordsSection({ person, canEdit, onRecordUpload, update
         </button>
       )}
       {busy && records.length === 0 && (
-        <p className="text-xs text-gray-400 mt-2 flex items-center gap-1.5"><Loader2 size={13} className="animate-spin" /> Uploading…</p>
+        <p className="text-xs text-gray-500 mt-2 flex items-center gap-1.5"><Loader2 size={13} className="animate-spin" /> Uploading…</p>
       )}
     </>
   );

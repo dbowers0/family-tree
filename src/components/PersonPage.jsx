@@ -11,7 +11,7 @@ import { Avatar, Field, TInput, TSelect, PersonChipButton } from "./ui";
 // them on every keystroke, remounting the form and dropping input focus.
 const Info = ({ label, value }) => value ? (
   <div>
-    <div className="text-xs text-gray-400 uppercase tracking-wide">{label}</div>
+    <div className="text-xs text-gray-500 uppercase tracking-wide">{label}</div>
     <div className="text-sm text-gray-700 mt-0.5">{value}</div>
   </div>
 ) : null;
@@ -191,7 +191,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           <div className="relative flex-shrink-0">
             <Avatar p={person} size={96} text="text-2xl" />
             {canEdit && (
-              <button title={person.photo ? "Change photo" : "Add photo"} onClick={() => photoRef.current.click()} disabled={photoBusy}
+              <button aria-label={person.photo ? "Change photo" : "Add photo"} title={person.photo ? "Change photo" : "Add photo"} onClick={() => photoRef.current.click()} disabled={photoBusy}
                 className="absolute -bottom-1 -right-1 bg-white border border-gray-300 rounded-full p-1.5 shadow-sm hover:bg-gray-50 text-gray-600 disabled:opacity-50">
                 <Camera size={14} />
               </button>
@@ -234,10 +234,10 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
                 })}
               </div>
             )}
-            {photoBusy && <div className="text-xs text-gray-400 mt-2">Uploading photo…</div>}
+            {photoBusy && <div className="text-xs text-gray-500 mt-2">Uploading photo…</div>}
             {photoErr && <div className="text-xs text-red-500 mt-2">{photoErr}</div>}
             {canEdit && person.photo && !photoBusy && (
-              <button onClick={() => updatePerson(person.id, { photo: "" })} className="text-xs text-gray-400 hover:text-red-500 mt-2">Remove photo</button>
+              <button onClick={() => updatePerson(person.id, { photo: "" })} className="text-xs text-gray-500 hover:text-red-500 mt-2 py-1.5">Remove photo</button>
             )}
           </div>
         </div>
@@ -289,7 +289,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
               {person.bio ? (
                 <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">{person.bio}</p>
               ) : (
-                <p className="text-sm text-gray-400">
+                <p className="text-sm text-gray-500">
                   No biography yet{canEdit ? ` — click Edit to write a blurb about ${person.firstName || "this person"}.` : "."}
                 </p>
               )}
@@ -303,7 +303,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
                 <Info label="Notes" value={person.notes} />
               </div>
               {!person.birthDate && !person.deathDate && !person.occupation && !person.notes && (
-                <p className="text-sm text-gray-400">No details yet.</p>
+                <p className="text-sm text-gray-500">No details yet.</p>
               )}
             </Section>
           </>
@@ -326,7 +326,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           title="Scrapbook"
           right={canEdit && albums.length > 0 && (
             <div className="flex items-center gap-2">
-              <span className="text-xs text-gray-400">{photoCount}/{MAX_SCRAPBOOK_PHOTOS}</span>
+              <span className="text-xs text-gray-500">{photoCount}/{MAX_SCRAPBOOK_PHOTOS}</span>
               {photosRemaining > 0 && (
                 <button onClick={() => galleryInputRef.current.click()}
                   className="flex items-center gap-1 text-xs text-blue-600 hover:underline">
@@ -344,7 +344,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
               disabled={!canEdit}
               className="w-full border-2 border-dashed border-gray-200 rounded-xl py-10 px-6 text-center transition-colors enabled:hover:border-blue-300 enabled:hover:bg-blue-50 enabled:cursor-pointer">
               <ImagePlus size={28} className="mx-auto text-gray-300 mb-2" />
-              <p className="text-sm text-gray-400">
+              <p className="text-sm text-gray-500">
                 {canEdit
                   ? `Start ${person.firstName ? `${person.firstName}'s` : "the"} scrapbook — pick a few photos to create the first album.`
                   : "No memories here yet."}
@@ -375,7 +375,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
         <Section
           title="Documents & records"
           right={(person.records ?? []).length > 0 && (
-            <span className="text-xs text-gray-400">{(person.records ?? []).length}/{MAX_RECORDS}</span>
+            <span className="text-xs text-gray-500">{(person.records ?? []).length}/{MAX_RECORDS}</span>
           )}
         >
           <RecordsSection
@@ -391,20 +391,20 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
             {parents.length > 0 && (
               <div>
-                <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Parents</h4>
+                <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Parents</h4>
                 {parents.map((p) => <PersonChipButton key={p.id} p={p} onClick={() => onSelect(p.id)} />)}
               </div>
             )}
             {siblings.length > 0 && (
               <div>
-                <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Siblings</h4>
+                <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Siblings</h4>
                 {siblings.map((p) => <PersonChipButton key={p.id} p={p} onClick={() => onSelect(p.id)} />)}
               </div>
             )}
           </div>
           {myUnions.length > 0 && (
             <div className="mt-4">
-              <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Spouses & partners</h4>
+              <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Spouses & partners</h4>
               {myUnions.map((u) => {
                 const otherId = u.partners.find((q) => q !== person.id);
                 const other = otherId ? tree.people[otherId] : null;
@@ -412,7 +412,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
                   <div key={u.id} className="mb-2 border border-gray-100 rounded-lg p-2 flex flex-wrap items-center gap-2">
                     <div className="flex-1 min-w-48">
                       {other ? <PersonChipButton p={other} onClick={() => onSelect(other.id)} sub={statusLabel[u.status] + (u.marriageDate ? ` · m. ${yr(u.marriageDate)}` : "")} />
-                        : <div className="text-sm text-gray-400 px-2 py-1">Unknown partner</div>}
+                        : <div className="text-sm text-gray-500 px-2 py-1">Unknown partner</div>}
                     </div>
                     {canEdit && (
                       <div className="flex gap-2 w-full sm:w-64 sm:flex-shrink-0">
@@ -420,7 +420,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
                           <option value="married">Married</option><option value="partner">Partners</option>
                           <option value="divorced">Divorced</option><option value="widowed">Widowed</option>
                         </TSelect>
-                        <TInput type="date" value={u.marriageDate} title="Marriage date" onChange={(e) => updateUnion(u.id, { marriageDate: e.target.value })} />
+                        <TInput type="date" value={u.marriageDate} aria-label="Marriage date" title="Marriage date" onChange={(e) => updateUnion(u.id, { marriageDate: e.target.value })} />
                       </div>
                     )}
                   </div>
@@ -430,7 +430,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           )}
           {childCount > 0 && (
             <div className="mt-4">
-              <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Children</h4>
+              <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Children</h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
                 {myUnions.map((u) =>
                   u.children.map((c) => {
@@ -509,11 +509,11 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
                   ) : (
                     <div className="font-semibold text-gray-800 px-1">{viewerAlbum.title || "Untitled"}</div>
                   )}
-                  <div className="text-xs text-gray-400 px-1 mt-0.5">
+                  <div className="text-xs text-gray-500 px-1 mt-0.5">
                     {[viewerAlbum.date, `${idx + 1} of ${viewerAlbum.photos.length}`].filter(Boolean).join(" · ")}
                   </div>
                 </div>
-                <button onClick={() => setViewer(null)} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100 flex-shrink-0"><X size={18} /></button>
+                <button aria-label="Close album" onClick={() => setViewer(null)} className="p-2.5 text-gray-500 hover:text-gray-700 rounded-lg hover:bg-gray-100 flex-shrink-0"><X size={18} /></button>
               </div>
 
               <div className="relative bg-gray-950 rounded-xl overflow-hidden">

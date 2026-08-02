@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { History, RotateCcw, X, Clock } from "lucide-react";
 import * as api from "../lib/api";
 import { describeOps } from "../lib/ops";
@@ -24,6 +24,17 @@ export default function HistoryModal({ treeId, tree, canEdit, onClose, onRestore
   useEffect(() => {
     api.listRevisions(treeId).then(setRevisions).catch((e) => setErr(e.message));
   }, [treeId]);
+
+  /* dialog behaviour: focus on open, Escape to close, focus returned after */
+  const panelRef = useRef(null);
+  useEffect(() => {
+    const opener = document.activeElement;
+    panelRef.current?.focus();
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); opener?.focus?.(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* Names for people who have since been deleted still live inside the ops that
      removed them, so pull those in as a fallback lookup. */
@@ -52,26 +63,27 @@ export default function HistoryModal({ treeId, tree, canEdit, onClose, onRestore
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onMouseDown={onClose}>
-      <div className="bg-white rounded-xl shadow-2xl w-[34rem] max-w-full max-h-[80vh] flex flex-col"
+      <div ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Change history"
+        className="bg-white rounded-xl shadow-2xl w-[34rem] max-w-full max-h-[80vh] flex flex-col focus:outline-none"
         onMouseDown={(e) => e.stopPropagation()}>
 
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
           <h3 className="font-semibold text-gray-800 flex items-center gap-2">
             <History size={17} /> Change history
           </h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
+          <button aria-label="Close" onClick={onClose} className="p-2 -m-2 text-gray-400 hover:text-gray-600"><X size={18} /></button>
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-3">
           {err && <p className="text-sm text-red-600 mb-3">{err}</p>}
 
           {revisions === null ? (
-            <p className="text-sm text-gray-400 py-8 text-center">Loading…</p>
+            <p className="text-sm text-gray-500 py-8 text-center">Loading…</p>
           ) : revisions.length === 0 ? (
             <div className="text-center py-10">
               <Clock size={28} className="mx-auto text-gray-300 mb-3" />
               <p className="text-sm text-gray-500">No changes recorded yet.</p>
-              <p className="text-xs text-gray-400 mt-1">Edits made from now on will show up here.</p>
+              <p className="text-xs text-gray-500 mt-1">Edits made from now on will show up here.</p>
             </div>
           ) : (
             revisions.map((rev, i) => {
@@ -89,7 +101,7 @@ export default function HistoryModal({ treeId, tree, canEdit, onClose, onRestore
                       <span className="text-xs text-gray-500" title={exactTime(rev.created_at)}>
                         {relTime(rev.created_at)}
                       </span>
-                      <span className="text-xs text-gray-400 truncate">
+                      <span className="text-xs text-gray-500 truncate">
                         · {rev.author_email ?? "a deleted account"}
                       </span>
                       {isCurrent && (
@@ -104,9 +116,9 @@ export default function HistoryModal({ treeId, tree, canEdit, onClose, onRestore
                         <li key={k} className="text-sm text-gray-700">{l}</li>
                       ))}
                       {lines.length > 4 && (
-                        <li className="text-xs text-gray-400">+ {lines.length - 4} more change{lines.length - 4 === 1 ? "" : "s"}</li>
+                        <li className="text-xs text-gray-500">+ {lines.length - 4} more change{lines.length - 4 === 1 ? "" : "s"}</li>
                       )}
-                      {lines.length === 0 && <li className="text-sm text-gray-400">Minor edit</li>}
+                      {lines.length === 0 && <li className="text-sm text-gray-500">Minor edit</li>}
                     </ul>
 
                     {canEdit && !isCurrent && (

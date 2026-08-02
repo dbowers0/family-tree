@@ -72,10 +72,10 @@ export default function Home({ user }) {
             <button onClick={() => createTree(emptyTreeData(), "New Family Tree")} className="flex items-center gap-1.5 px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700">
               <Plus size={15} /> New tree
             </button>
-            <button title="Settings" onClick={() => navigate("/settings")} className="p-2 text-gray-400 hover:text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+            <button aria-label="Settings" title="Settings" onClick={() => navigate("/settings")} className="p-2 text-gray-400 hover:text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
               <SettingsIcon size={15} />
             </button>
-            <button title="Sign out" onClick={() => supabase.auth.signOut()} className="p-2 text-gray-400 hover:text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+            <button aria-label="Sign out" title="Sign out" onClick={() => supabase.auth.signOut()} className="p-2 text-gray-400 hover:text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
               <LogOut size={15} />
             </button>
           </div>
@@ -84,7 +84,7 @@ export default function Home({ user }) {
         {err && <p className="text-sm text-red-600 mb-4">{err}</p>}
 
         {trees === null ? (
-          <div className="text-center text-gray-400 py-16">Loading…</div>
+          <div className="text-center text-gray-500 py-16">Loading…</div>
         ) : (
           <div className="grid grid-cols-1 gap-3">
             {trees.map((t) => {
@@ -113,9 +113,9 @@ export default function Home({ user }) {
                   </div>
                   {mine && (
                     <div className="flex gap-1">
-                      <button title="Rename" onClick={() => { setRenaming(t.id); setName(t.name); }} className="p-2 text-gray-400 hover:text-blue-600 rounded-lg hover:bg-gray-100"><Pencil size={15} /></button>
-                      <button title="Duplicate" onClick={() => duplicate(t)} className="p-2 text-gray-400 hover:text-blue-600 rounded-lg hover:bg-gray-100"><Copy size={15} /></button>
-                      <button title="Delete" onClick={() => remove(t)} className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100"><Trash2 size={15} /></button>
+                      <button aria-label="Rename tree" title="Rename" onClick={() => { setRenaming(t.id); setName(t.name); }} className="p-2 text-gray-400 hover:text-blue-600 rounded-lg hover:bg-gray-100"><Pencil size={15} /></button>
+                      <button aria-label="Duplicate tree" title="Duplicate" onClick={() => duplicate(t)} className="p-2 text-gray-400 hover:text-blue-600 rounded-lg hover:bg-gray-100"><Copy size={15} /></button>
+                      <button aria-label="Delete tree" title="Delete" onClick={() => remove(t)} className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100"><Trash2 size={15} /></button>
                     </div>
                   )}
                 </div>
@@ -123,7 +123,7 @@ export default function Home({ user }) {
             })}
             {trees.length === 0 && (
               <div className="text-center py-16">
-                <p className="text-gray-400 mb-4">No trees yet.</p>
+                <p className="text-gray-500 mb-4">No trees yet.</p>
                 <div className="flex justify-center gap-2">
                   <button onClick={() => createTree(emptyTreeData(), "New Family Tree")} className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700">Create your first tree</button>
                   <button onClick={() => createTree(buildSampleTreeData(), "Sample Family")} className="px-4 py-2 text-sm bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">Try the sample tree</button>

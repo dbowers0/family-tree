@@ -73,7 +73,7 @@ export default function ShareModal({ treeId, user, onClose }) {
             <div key={s.email} className="flex items-center justify-between py-1.5">
               <div>
                 <div className="text-sm text-gray-800">{s.email}</div>
-                <div className="text-xs text-gray-400">{s.role === "editor" ? "Can edit" : "Can view"}</div>
+                <div className="text-xs text-gray-500">{s.role === "editor" ? "Can edit" : "Can view"}</div>
               </div>
               <button onClick={() => remove(s.email)} className="p-1.5 text-gray-400 hover:text-red-600 rounded hover:bg-gray-100"><Trash2 size={14} /></button>
             </div>

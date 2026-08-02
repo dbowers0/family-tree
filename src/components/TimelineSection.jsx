@@ -151,7 +151,7 @@ export default function TimelineSection({ person, tree, canEdit, updatePerson, o
   return (
     <>
       {entries.length === 0 && undated.length === 0 && !editing ? (
-        <p className="text-sm text-gray-400">
+        <p className="text-sm text-gray-500">
           {canEdit
             ? "Nothing here yet — dates you add (birth, marriages, albums, records) appear automatically, or add a moment below."
             : "No dated events yet."}
@@ -169,8 +169,8 @@ export default function TimelineSection({ person, tree, canEdit, updatePerson, o
                 </div>
                 <div className="min-w-0 flex-1 pt-0.5">
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-xs font-medium text-gray-400 tabular-nums">{dateLabel(en.date)}</span>
-                    {a !== null && <span className="text-[10px] text-gray-300">age {a}</span>}
+                    <span className="text-xs font-medium text-gray-500 tabular-nums">{dateLabel(en.date)}</span>
+                    {a !== null && <span className="text-[11px] text-gray-500">age {a}</span>}
                   </div>
                   <div className="text-sm text-gray-800 leading-snug">
                     {en.personId && tree.people[en.personId] ? (
@@ -179,11 +179,11 @@ export default function TimelineSection({ person, tree, canEdit, updatePerson, o
                       <button onClick={() => onOpenAlbum(en.albumId)} className="hover:text-blue-600 hover:underline text-left">{en.title}</button>
                     ) : en.title}
                   </div>
-                  {en.detail && <div className="text-xs text-gray-400 mt-0.5">{en.detail}</div>}
+                  {en.detail && <div className="text-xs text-gray-500 mt-0.5">{en.detail}</div>}
                   {en.custom && canEdit && (
                     <div className="flex gap-2 mt-0.5">
-                      <button onClick={() => setEditing({ ...en.custom })} className="text-[11px] text-gray-400 hover:text-blue-600 flex items-center gap-0.5"><Pencil size={10} /> edit</button>
-                      <button onClick={() => removeEvent(en.custom)} className="text-[11px] text-gray-400 hover:text-red-500 flex items-center gap-0.5"><Trash2 size={10} /> remove</button>
+                      <button onClick={() => setEditing({ ...en.custom })} className="text-xs text-gray-500 hover:text-blue-600 flex items-center gap-1 px-1.5 py-1.5 -ml-1.5 rounded"><Pencil size={10} /> edit</button>
+                      <button onClick={() => removeEvent(en.custom)} className="text-xs text-gray-500 hover:text-red-500 flex items-center gap-1 px-1.5 py-1.5 rounded"><Trash2 size={10} /> remove</button>
                     </div>
                   )}
                   {editing && en.custom && editing.id === en.custom.id && <EventForm initial={editing} />}
@@ -196,15 +196,15 @@ export default function TimelineSection({ person, tree, canEdit, updatePerson, o
 
       {undated.length > 0 && (
         <div className="mt-3 pt-3 border-t border-gray-100">
-          <p className="text-xs text-gray-400 mb-1.5">No date yet</p>
+          <p className="text-xs text-gray-500 mb-1.5">No date yet</p>
           {undated.map((ev) => (
             <div key={ev.id} className="flex items-center gap-2 py-1">
               <Star size={13} className="text-gray-300 flex-shrink-0" />
               <span className="text-sm text-gray-700 flex-1 truncate">{ev.title}</span>
               {canEdit && (
                 <>
-                  <button onClick={() => setEditing({ ...ev })} className="text-gray-400 hover:text-blue-600"><Pencil size={12} /></button>
-                  <button onClick={() => removeEvent(ev)} className="text-gray-400 hover:text-red-500"><Trash2 size={12} /></button>
+                  <button aria-label="Edit event" onClick={() => setEditing({ ...ev })} className="p-2 text-gray-500 hover:text-blue-600"><Pencil size={13} /></button>
+                  <button aria-label="Remove event" onClick={() => removeEvent(ev)} className="p-2 text-gray-500 hover:text-red-500"><Trash2 size={13} /></button>
                 </>
               )}
               {editing && editing.id === ev.id && <EventForm initial={editing} />}

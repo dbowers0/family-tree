@@ -98,7 +98,7 @@ export default function Settings({ user }) {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm text-gray-800">{user.email}</div>
-              <div className="text-xs text-gray-400 mt-0.5">
+              <div className="text-xs text-gray-500 mt-0.5">
                 Signs in with {providers.includes("google") ? "Google" : "email & password"}
                 {providers.length > 1 ? ` (+${providers.length - 1} more)` : ""}
               </div>
@@ -126,7 +126,7 @@ export default function Settings({ user }) {
           </div>
           <Msg msg={pwMsg} />
           <button onClick={changePassword} disabled={pwBusy || pw.length < 6}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50">
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-emerald-700 text-white rounded-lg hover:bg-emerald-800 disabled:opacity-50">
             <KeyRound size={14} /> {pwBusy ? "Saving…" : "Update password"}
           </button>
         </Section>
