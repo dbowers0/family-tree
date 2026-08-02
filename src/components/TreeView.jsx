@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, Download, Upload, ChevronLeft, Users,
-  Maximize2, ChevronDown, ChevronUp, Settings as SettingsIcon, Eye, Search, X, Network, Focus, History, GitCompareArrows,
+  Maximize2, ChevronDown, ChevronUp, Settings as SettingsIcon, Eye, Search, X, Network, Focus, History, GitCompareArrows, Sparkles,
 } from "lucide-react";
 import * as api from "../lib/api";
 import { supabase } from "../lib/supabase";
@@ -14,6 +14,7 @@ import { uid, newPerson, fullName, lifespan, countDescendants, blankPersonForm }
 import { Avatar, ringColor, Modal, PersonModalForm, AddChildForm, AddParentsForm, PersonChipButton } from "./ui";
 import PersonPage from "./PersonPage";
 import HistoryModal from "./HistoryModal";
+import SuggestionsModal from "./SuggestionsModal";
 
 /* One row in the mobile actions sheet: icon, name, and a one-line description
    so every action explains itself. `active` highlights the current view mode. */
@@ -50,6 +51,7 @@ export default function TreeView({ user }) {
   useEffect(() => { viewRef.current = view; });
   const [modal, setModal] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [showSuggest, setShowSuggest] = useState(false);
   const [relMode, setRelMode] = useState(false);
   const [relPick, setRelPick] = useState([]); // up to two person ids
   const [mobileSearch, setMobileSearch] = useState(false); // phone: search takes over the top bar
@@ -554,6 +556,45 @@ export default function TreeView({ user }) {
 
   const handleRecordUpload = (personId, recordId, file) => api.uploadRecord(tree.id, personId, recordId, file);
 
+  /* Accepting a suggestion is an ordinary edit — same ops, same history. */
+  const applySuggestion = async (sug) => {
+    if (sug.kind === "field") { updatePerson(sug.anchorId, sug.fields); return; }
+
+    const p = newPerson({ ...sug.person, id: undefined });
+    p.id = uid();
+
+    updateTree((t) => {
+      const people = { ...t.people, [p.id]: p };
+      let unions = t.unions;
+      const anchor = sug.anchorId;
+      const parentUnion = t.unions.find((u) => u.children.some((c) => c.personId === anchor));
+
+      if (sug.relation === "parent") {
+        if (parentUnion) {
+          unions = unions.map((u) => u.id === parentUnion.id
+            ? { ...u, partners: [...u.partners, p.id].slice(0, 2) } : u);
+        } else {
+          unions = [...unions, { id: uid(), partners: [p.id], status: "partner",
+            marriageDate: "", endDate: "", children: [{ personId: anchor, relation: "biological" }] }];
+        }
+      } else if (sug.relation === "spouse") {
+        unions = [...unions, { id: uid(), partners: [anchor, p.id], status: "married",
+          marriageDate: "", endDate: "", children: [] }];
+      } else if (sug.relation === "child") {
+        const mine = t.unions.find((u) => u.partners.includes(anchor));
+        unions = mine
+          ? unions.map((u) => u.id === mine.id
+              ? { ...u, children: [...u.children, { personId: p.id, relation: "biological" }] } : u)
+          : [...unions, { id: uid(), partners: [anchor], status: "partner", marriageDate: "",
+              endDate: "", children: [{ personId: p.id, relation: "biological" }] }];
+      } else if (sug.relation === "sibling" && parentUnion) {
+        unions = unions.map((u) => u.id === parentUnion.id
+          ? { ...u, children: [...u.children, { personId: p.id, relation: "biological" }] } : u);
+      }
+      return { ...t, people, unions };
+    });
+  };
+
   /* ---------- render ---------- */
   if (loadError) {
     return (
@@ -716,6 +757,7 @@ export default function TreeView({ user }) {
             <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={importFile} />
           </>
         )}
+        {canEdit && <button title="Find relatives in public trees" onClick={() => setShowSuggest(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Sparkles size={14} /><span className="hidden sm:inline"> Find relatives</span></button>}
         {isMember && <button title="Change history" onClick={() => setShowHistory(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><History size={14} /><span className="hidden sm:inline"> History</span></button>}
         <button onClick={exportTree} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Download size={14} /><span className="hidden sm:inline"> Export</span></button>
         </div>
@@ -946,6 +988,11 @@ export default function TreeView({ user }) {
                   onClick={() => { fitView(); setShowMenu(false); }} />
 
                 <SheetHeading>Explore</SheetHeading>
+                {canEdit && (
+                  <SheetRow icon={Sparkles} label="Find relatives in public trees"
+                    desc="Compare this tree with public ones and suggest people you're missing"
+                    onClick={() => { setShowMenu(false); setShowSuggest(true); }} />
+                )}
                 <SheetRow icon={GitCompareArrows} label="How are two people related?"
                   desc="Pick any two relatives and see the connection — cousin, aunt, in-law"
                   onClick={() => { setMode("tree"); setCollapsed(new Set()); setRelMode(true); setShowMenu(false); }} />
@@ -985,6 +1032,9 @@ export default function TreeView({ user }) {
       )}
 
       {/* Modals */}
+      {showSuggest && (
+        <SuggestionsModal tree={tree} onClose={() => setShowSuggest(false)} onApply={applySuggestion} />
+      )}
       {showHistory && (
         <HistoryModal
           treeId={tree.id}

@@ -36,6 +36,39 @@ export async function browsePublicTrees({ query = "", sort = "updated", limit = 
   return data ?? [];
 }
 
+/* ---------- Cross-tree suggestions ---------- */
+
+/* Which public trees plausibly overlap with mine? probes: [{last, year}] */
+export async function findCandidateTrees(probes, limit = 5) {
+  const { data, error } = await supabase.rpc("find_candidate_trees", {
+    _probes: probes,
+    _limit: limit,
+  });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function listSuggestionFeedback(treeId) {
+  const { data, error } = await supabase
+    .from("suggestion_feedback")
+    .select("person_id, source_tree_id, source_person_id, kind, status")
+    .eq("tree_id", treeId);
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function recordSuggestionFeedback(treeId, s, status) {
+  const { error } = await supabase.from("suggestion_feedback").upsert({
+    tree_id: treeId,
+    person_id: s.anchorId,
+    source_tree_id: s.sourceTreeId,
+    source_person_id: s.subjectPersonId,
+    kind: s.kind,
+    status,
+  });
+  if (error) throw error;
+}
+
 /* Search people across every public tree. */
 export async function searchPublicPeople(query, limit = 40) {
   const { data, error } = await supabase.rpc("search_public_people", {
