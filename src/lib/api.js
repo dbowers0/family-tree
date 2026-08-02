@@ -23,12 +23,62 @@ export async function createTree(name, data) {
   return row;
 }
 
+/* Blind whole-tree overwrite. Only safe where nobody else can be editing —
+   currently unused by the tree editor, which goes through applyTreeOps. */
 export async function saveTree(id, name, data) {
   const { error } = await supabase
     .from("trees")
     .update({ name, data, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) throw error;
+}
+
+/* Rename only — never touches `data`, so it can't clobber a live editor. */
+export async function renameTree(id, name) {
+  const { error } = await supabase
+    .from("trees")
+    .update({ name, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+/* ---------- Collaborative save ----------
+   Sends what changed rather than the whole tree. The server applies the ops
+   to current state under a row lock and returns the merged result, so a
+   concurrent editor's work is picked up rather than overwritten.
+   Returns { version, data, name }. */
+export async function applyTreeOps(treeId, ops, name = null) {
+  const { data, error } = await supabase.rpc("apply_tree_ops", {
+    _tree_id: treeId,
+    _ops: ops,
+    _name: name,
+  });
+  if (error) throw error;
+  return data;
+}
+
+/* ---------- History ---------- */
+
+export async function listRevisions(treeId, limit = 100) {
+  const { data, error } = await supabase
+    .from("tree_revisions")
+    .select("id, version, author_id, author_email, ops, created_at")
+    .eq("tree_id", treeId)
+    .order("version", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data ?? [];
+}
+
+/* Non-destructive: writes the old state as a new revision, so a restore can
+   itself be undone by restoring the version before it. */
+export async function restoreRevision(treeId, version) {
+  const { data, error } = await supabase.rpc("restore_tree_revision", {
+    _tree_id: treeId,
+    _version: version,
+  });
+  if (error) throw error;
+  return data;
 }
 
 export async function deleteTree(id) {

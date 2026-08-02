@@ -7,6 +7,7 @@ import {
 import * as api from "../lib/api";
 import { supabase } from "../lib/supabase";
 import { buildLayout, focusSubset, CW, CH } from "../lib/layout";
+import { diffTree } from "../lib/ops";
 import { uid, newPerson, fullName, lifespan, countDescendants, blankPersonForm } from "../lib/model";
 import { Avatar, ringColor, Modal, PersonModalForm, AddChildForm, AddParentsForm, PersonChipButton } from "./ui";
 import PersonPage from "./PersonPage";
@@ -43,7 +44,13 @@ export default function TreeView({ user }) {
   const saveStateRef = useRef("saved");
   const editSeqRef = useRef(0); // bumps on every local edit; lets async refreshes detect they're stale
   const undoTimerRef = useRef(null);
+  const baseRef = useRef(null);   // tree as the server last confirmed it — what we diff against
+  const versionRef = useRef(0);   // server version we're in sync with
+  const savingRef = useRef(false);
+  const treeRef = useRef(null);
+  const flushRef = useRef(() => {});
   useEffect(() => { saveStateRef.current = saveState; }, [saveState]);
+  useEffect(() => { treeRef.current = tree; });
 
   const canEdit = role === "owner" || role === "editor";
   const selected = searchParams.get("p");
@@ -59,12 +66,54 @@ export default function TreeView({ user }) {
         const row = await api.getTree(id);
         const r = await api.myRole(row, user);
         setRole(r);
-        setTree({ id: row.id, name: row.name, owner_id: row.owner_id, people: row.data.people ?? {}, unions: row.data.unions ?? [] });
+        const people = row.data.people ?? {}, unions = row.data.unions ?? [];
+        baseRef.current = { name: row.name, people, unions };
+        versionRef.current = row.version ?? 0;
+        setTree({ id: row.id, name: row.name, owner_id: row.owner_id, people, unions });
       } catch {
         setLoadError(true);
       }
     })();
   }, [id, user]);
+
+  /* ---------- collaborative save ----------
+     Sends only what changed since the server last confirmed our state. The
+     server merges those ops into whatever is current and hands back the
+     result, so another editor's work survives instead of being overwritten. */
+  const flush = async () => {
+    const t = treeRef.current;
+    const base = baseRef.current;
+    if (!t || !base || !canEdit || savingRef.current) return;
+
+    const ops = diffTree(base, t);
+    const renamed = base.name !== t.name;
+    if (!ops.length && !renamed) { setSaveState("saved"); return; }
+
+    savingRef.current = true;
+    setSaveState("saving");
+    const seqAtSave = editSeqRef.current;
+    try {
+      const res = await api.applyTreeOps(t.id, ops, renamed ? t.name : null);
+      versionRef.current = res.version;
+      const people = res.data?.people ?? {}, unions = res.data?.unions ?? [];
+
+      if (editSeqRef.current === seqAtSave) {
+        // Nothing changed locally during the round trip, so it's safe to adopt
+        // the merged server state (which may include someone else's edits).
+        baseRef.current = { name: res.name, people, unions };
+        suppressSaveRef.current = true;
+        setTree((cur) => (cur ? { ...cur, name: res.name, people, unions } : cur));
+        setSaveState("saved");
+      }
+      // If the user kept typing we deliberately keep the old base: the pending
+      // autosave will re-diff against it and send the newer delta.
+    } catch {
+      setSaveState("error");
+    } finally {
+      savingRef.current = false;
+    }
+  };
+  flushRef.current = flush;
 
   /* ---------- debounced autosave ---------- */
   useEffect(() => {
@@ -72,14 +121,44 @@ export default function TreeView({ user }) {
     if (!loadedRef.current) { loadedRef.current = true; return; }
     if (suppressSaveRef.current) { suppressSaveRef.current = false; return; } // change came from the server
     setSaveState("saving");
-    const t = setTimeout(async () => {
-      try {
-        await api.saveTree(tree.id, tree.name, { people: tree.people, unions: tree.unions });
-        setSaveState("saved");
-      } catch { setSaveState("error"); }
-    }, 800);
+    const t = setTimeout(() => flushRef.current(), 800);
     return () => clearTimeout(t);
   }, [tree, canEdit]);
+
+  /* ---------- live updates from other editors ----------
+     Realtime tells us the moment someone else saves. If we have unsaved work
+     of our own we push it first and let the server merge, rather than trying
+     to reconcile two states in the browser. */
+  useEffect(() => {
+    if (!id) return;
+    const channel = supabase
+      .channel(`tree:${id}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "trees", filter: `id=eq.${id}` },
+        async (payload) => {
+          const row = payload.new;
+          if (!row || row.version === versionRef.current) return; // our own write
+          if (savingRef.current) return;                          // in flight; it'll reconcile
+          if (saveStateRef.current !== "saved") { flushRef.current(); return; }
+
+          let people = row.data?.people, unions = row.data?.unions;
+          if (!people) {                       // payload too large to inline — fetch it
+            try {
+              const full = await api.getTree(id);
+              people = full.data?.people ?? {};
+              unions = full.data?.unions ?? [];
+            } catch { return; }
+          }
+          versionRef.current = row.version;
+          baseRef.current = { name: row.name, people, unions: unions ?? [] };
+          suppressSaveRef.current = true;
+          setTree((t) => (t ? { ...t, name: row.name, people, unions: unions ?? [] } : t));
+        }
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [id]);
 
   const updateTree = (fn) => { if (canEdit) { editSeqRef.current++; setTree((t) => fn(t)); } };
 
@@ -98,11 +177,14 @@ export default function TreeView({ user }) {
         setTree((t) => {
           if (!t) return t;
           if (editSeqRef.current !== seqAtFetch) return t; // user edited while we fetched — stand down
+          const people = row.data.people ?? {}, unions = row.data.unions ?? [];
+          versionRef.current = row.version ?? versionRef.current;
+          baseRef.current = { name: row.name, people, unions };
           const local = JSON.stringify({ n: t.name, p: t.people, u: t.unions });
-          const remote = JSON.stringify({ n: row.name, p: row.data.people ?? {}, u: row.data.unions ?? [] });
+          const remote = JSON.stringify({ n: row.name, p: people, u: unions });
           if (local === remote) return t;
           suppressSaveRef.current = true; // server-originated: don't save it back
-          return { ...t, name: row.name, people: row.data.people ?? {}, unions: row.data.unions ?? [] };
+          return { ...t, name: row.name, people, unions };
         });
       } catch { /* offline or revoked — the next edit will surface an error */ }
     };

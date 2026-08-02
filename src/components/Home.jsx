@@ -36,7 +36,7 @@ export default function Home({ user }) {
   const rename = async (t) => {
     setRenaming(null);
     if (!name.trim() || name === t.name) return;
-    try { await api.saveTree(t.id, name.trim(), t.data); load(); } catch (e) { setErr(e.message); }
+    try { await api.renameTree(t.id, name.trim()); load(); } catch (e) { setErr(e.message); }
   };
 
   const importFile = (e) => {
