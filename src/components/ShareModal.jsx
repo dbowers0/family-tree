@@ -1,18 +1,32 @@
 import { useState, useEffect } from "react";
-import { Trash2, Link as LinkIcon, Check } from "lucide-react";
+import { Trash2, Link as LinkIcon, Check, Globe, Lock } from "lucide-react";
 import * as api from "../lib/api";
 import { supabase } from "../lib/supabase";
 import { Modal, TInput, TSelect } from "./ui";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function ShareModal({ treeId, user, onClose }) {
+export default function ShareModal({ treeId, user, visibility, onVisibilityChange, onClose }) {
   const [shares, setShares] = useState([]);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("viewer");
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
+  const [confirmPublic, setConfirmPublic] = useState(false);
+  const [visBusy, setVisBusy] = useState(false);
+
+  const isPublic = visibility === "public";
+
+  const setVisibility = async (next) => {
+    setVisBusy(true); setErr("");
+    try {
+      await api.setTreeVisibility(treeId, next);
+      onVisibilityChange?.(next);
+      setConfirmPublic(false);
+    } catch (e) { setErr(e.message); }
+    setVisBusy(false);
+  };
 
   const load = () => api.listShares(treeId).then(setShares).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, [treeId]);
@@ -84,6 +98,61 @@ export default function ShareModal({ treeId, user, onClose }) {
       <button onClick={copyLink} className="w-full mt-4 flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">
         {copied ? <><Check size={14} className="text-emerald-600" /> Copied!</> : <><LinkIcon size={14} /> Copy link</>}
       </button>
+
+      {/* Who can find this tree */}
+      <div className="mt-5 pt-4 border-t border-gray-100">
+        <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Who can find this tree</h4>
+
+        <div className={`flex items-start gap-2.5 rounded-lg border p-3 ${isPublic ? "border-amber-200 bg-amber-50" : "border-gray-200"}`}>
+          <span className={`mt-0.5 ${isPublic ? "text-amber-600" : "text-gray-500"}`}>
+            {isPublic ? <Globe size={16} /> : <Lock size={16} />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-medium text-gray-800">{isPublic ? "Public" : "Private"}</div>
+            <p className="text-xs text-gray-600 mt-0.5">
+              {isPublic
+                ? "Anyone with a Stemmatix account can search for and view this tree. Documents and change history stay limited to people you've added above."
+                : "Only you and the people you've added above can see this tree."}
+            </p>
+          </div>
+        </div>
+
+        {!isPublic && !confirmPublic && (
+          <button onClick={() => setConfirmPublic(true)}
+            className="mt-2 text-xs text-blue-600 hover:underline">
+            Make this tree public…
+          </button>
+        )}
+
+        {!isPublic && confirmPublic && (
+          <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+            <p className="text-xs text-amber-900">
+              <b>Anyone with a Stemmatix account will be able to find and view this tree, including
+              full details for living relatives</b> — names, dates, places, photos and profiles.
+              Your family hasn't been asked about this, so it's worth checking with them first.
+            </p>
+            <p className="text-xs text-amber-800 mt-1.5">
+              Documents and change history stay private to people you've shared with. You can switch
+              back to private at any time, but anything already seen can't be unseen.
+            </p>
+            <div className="flex justify-end gap-2 mt-2.5">
+              <button onClick={() => setConfirmPublic(false)} disabled={visBusy}
+                className="px-3 py-1 text-xs border border-gray-300 bg-white rounded-lg hover:bg-gray-50">Cancel</button>
+              <button onClick={() => setVisibility("public")} disabled={visBusy}
+                className="px-3 py-1 text-xs bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:opacity-50">
+                {visBusy ? "Publishing…" : "Yes, make it public"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isPublic && (
+          <button onClick={() => setVisibility("private")} disabled={visBusy}
+            className="mt-2 text-xs text-blue-600 hover:underline disabled:opacity-50">
+            {visBusy ? "Working…" : "Make this tree private again"}
+          </button>
+        )}
+      </div>
     </Modal>
   );
 }

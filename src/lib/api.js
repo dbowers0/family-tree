@@ -5,8 +5,30 @@ import { supabase } from "./supabase";
 export async function listTrees() {
   const { data, error } = await supabase
     .from("trees")
-    .select("id, name, owner_id, updated_at, data")
+    .select("id, name, owner_id, updated_at, data, visibility")
     .order("updated_at", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
+/* ---------- Public trees ---------- */
+
+/* Owner-only; enforced server-side, not by hiding the button. */
+export async function setTreeVisibility(treeId, visibility) {
+  const { data, error } = await supabase.rpc("set_tree_visibility", {
+    _tree_id: treeId,
+    _visibility: visibility,
+  });
+  if (error) throw error;
+  return data;
+}
+
+/* Search people across every public tree. */
+export async function searchPublicPeople(query, limit = 40) {
+  const { data, error } = await supabase.rpc("search_public_people", {
+    _query: query,
+    _limit: limit,
+  });
   if (error) throw error;
   return data ?? [];
 }
@@ -115,7 +137,9 @@ export async function myRole(tree, user) {
     .eq("tree_id", tree.id)
     .eq("email", (user.email || "").toLowerCase())
     .maybeSingle();
-  return data?.role ?? "viewer"; // RLS already proved they can read it
+  // RLS already proved they can read it — either via a share row, or because
+  // the tree is public. "public" callers get no documents and no history.
+  return data?.role ?? (tree.visibility === "public" ? "public" : "viewer");
 }
 
 /* ---------- Photos ---------- */

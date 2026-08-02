@@ -82,6 +82,8 @@ export default function TreeView({ user }) {
   useEffect(() => { treeRef.current = tree; });
 
   const canEdit = role === "owner" || role === "editor";
+  // Invited members see documents and history; public visitors see neither.
+  const isMember = role !== null && role !== "public";
   const selected = searchParams.get("p");
   const setSelected = (pid) => setSearchParams(pid ? { p: pid } : {}, { replace: false });
   const person = selected && tree ? tree.people[selected] : null;
@@ -98,7 +100,7 @@ export default function TreeView({ user }) {
         const people = row.data.people ?? {}, unions = row.data.unions ?? [];
         baseRef.current = { name: row.name, people, unions };
         versionRef.current = row.version ?? 0;
-        setTree({ id: row.id, name: row.name, owner_id: row.owner_id, people, unions });
+        setTree({ id: row.id, name: row.name, owner_id: row.owner_id, visibility: row.visibility ?? "private", people, unions });
       } catch {
         setLoadError(true);
       }
@@ -708,7 +710,7 @@ export default function TreeView({ user }) {
             <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={importFile} />
           </>
         )}
-        <button title="Change history" onClick={() => setShowHistory(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><History size={14} /><span className="hidden sm:inline"> History</span></button>
+        {isMember && <button title="Change history" onClick={() => setShowHistory(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><History size={14} /><span className="hidden sm:inline"> History</span></button>}
         <button onClick={exportTree} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"><Download size={14} /><span className="hidden sm:inline"> Export</span></button>
         </div>
 
@@ -753,6 +755,7 @@ export default function TreeView({ user }) {
             onPhotoUpload={handlePhotoUpload}
             onGalleryUpload={handleGalleryUpload}
             onRecordUpload={handleRecordUpload}
+            isMember={isMember}
           />
         ) : (
           <div ref={canvasRef} style={{ touchAction: "none" }} className="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing select-none"
@@ -949,9 +952,11 @@ export default function TreeView({ user }) {
                 desc="Invite family by email, as viewers or editors"
                 onClick={() => { setShowShare(true); setShowMenu(false); }} />
             )}
-            <SheetRow icon={History} label="Change history"
-              desc="See who changed what, and restore any earlier version"
-              onClick={() => { setShowHistory(true); setShowMenu(false); }} />
+            {isMember && (
+              <SheetRow icon={History} label="Change history"
+                desc="See who changed what, and restore any earlier version"
+                onClick={() => { setShowHistory(true); setShowMenu(false); }} />
+            )}
             {canEdit && (
               <SheetRow icon={Upload} label="Import a tree file"
                 desc="Replace this tree's contents from an exported backup"
@@ -974,7 +979,15 @@ export default function TreeView({ user }) {
       )}
 
       {/* Modals */}
-      {showShare && <ShareModal treeId={tree.id} user={user} onClose={() => setShowShare(false)} />}
+      {showShare && (
+        <ShareModal
+          treeId={tree.id}
+          user={user}
+          visibility={tree.visibility}
+          onVisibilityChange={(v) => setTree((t) => (t ? { ...t, visibility: v } : t))}
+          onClose={() => setShowShare(false)}
+        />
+      )}
       {showHistory && (
         <HistoryModal
           treeId={tree.id}

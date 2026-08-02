@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Trash2, Pencil, Copy, Upload, Users, LogOut, Share2, Settings as SettingsIcon } from "lucide-react";
+import { Plus, Trash2, Pencil, Copy, Upload, Users, LogOut, Share2, Globe, Search, Settings as SettingsIcon } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import * as api from "../lib/api";
 import { buildSampleTreeData, emptyTreeData } from "../lib/model";
@@ -13,8 +13,26 @@ export default function Home({ user }) {
   const fileRef = useRef();
   const navigate = useNavigate();
 
+  const [pubQuery, setPubQuery] = useState("");
+  const [pubResults, setPubResults] = useState(null);
+  const [pubBusy, setPubBusy] = useState(false);
+
   const load = () => api.listTrees().then(setTrees).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
+
+  /* Search people across every public tree (debounced). */
+  useEffect(() => {
+    const q = pubQuery.trim();
+    if (q.length < 2) { setPubResults(null); return; }
+    setPubBusy(true);
+    const t = setTimeout(() => {
+      api.searchPublicPeople(q)
+        .then((r) => setPubResults(r))
+        .catch((e) => setErr(e.message))
+        .finally(() => setPubBusy(false));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [pubQuery]);
 
   const createTree = async (data, treeName) => {
     try {
@@ -104,6 +122,7 @@ export default function Home({ user }) {
                         <div className="font-semibold text-gray-800 flex items-center gap-2">
                           {t.name}
                           {!mine && <span className="flex items-center gap-1 text-xs font-normal text-blue-600 bg-blue-50 rounded-full px-2 py-0.5"><Share2 size={10} /> Shared with you</span>}
+                          {t.visibility === "public" && <span className="flex items-center gap-1 text-xs font-normal text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5"><Globe size={10} /> Public</span>}
                         </div>
                         <div className="text-xs text-gray-500">
                           {Object.keys(t.data?.people ?? {}).length} people · updated {new Date(t.updated_at).toLocaleDateString()}
@@ -132,6 +151,57 @@ export default function Home({ user }) {
             )}
           </div>
         )}
+
+        {/* Explore public trees */}
+        <div className="mt-10 pt-6 border-t border-gray-200">
+          <h2 className="text-sm font-semibold text-gray-700 mb-1 flex items-center gap-1.5">
+            <Globe size={15} /> Explore public trees
+          </h2>
+          <p className="text-xs text-gray-500 mb-3">
+            Search people in family trees other members have made public — you might find a branch of your own.
+          </p>
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+            <input
+              aria-label="Search public trees"
+              value={pubQuery}
+              onChange={(e) => setPubQuery(e.target.value)}
+              placeholder="Search by name, e.g. Marion Crawford"
+              className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
+            />
+          </div>
+
+          {pubBusy && <p className="text-xs text-gray-500 mt-2">Searching…</p>}
+
+          {pubResults && !pubBusy && (
+            pubResults.length === 0 ? (
+              <p className="text-sm text-gray-500 mt-3">
+                Nobody by that name in a public tree yet.
+              </p>
+            ) : (
+              <div className="mt-3 grid grid-cols-1 gap-2">
+                {pubResults.map((r) => (
+                  <button
+                    key={`${r.tree_id}:${r.person_id}`}
+                    onClick={() => navigate(`/tree/${r.tree_id}?p=${r.person_id}`)}
+                    className="bg-white border border-gray-200 rounded-lg px-3 py-2.5 text-left hover:border-blue-300 hover:shadow-sm transition">
+                    <div className="text-sm font-medium text-gray-800">
+                      {[r.first_name, r.last_name].filter(Boolean).join(" ") || "Unnamed"}
+                      {(r.birth_date || r.death_date) && (
+                        <span className="font-normal text-gray-500">
+                          {" "}· {(r.birth_date || "").slice(0, 4)}{r.death_date ? `–${r.death_date.slice(0, 4)}` : ""}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-gray-500">
+                      {r.birth_place ? `${r.birth_place} · ` : ""}in <b className="font-medium text-gray-600">{r.tree_name}</b> · {r.people_count} people
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )
+          )}
+        </div>
       </div>
     </div>
   );

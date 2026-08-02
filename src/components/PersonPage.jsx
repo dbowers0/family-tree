@@ -26,7 +26,7 @@ const Section = ({ title, right, children }) => (
   </div>
 );
 
-export default function PersonPage({ person, tree, canEdit, onBack, onSelect, updatePerson, updateUnion, openModal, onPhotoUpload, onGalleryUpload, onRecordUpload }) {
+export default function PersonPage({ person, tree, canEdit, onBack, onSelect, updatePerson, updateUnion, openModal, onPhotoUpload, onGalleryUpload, onRecordUpload, isMember = true }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(person);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -371,8 +371,9 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           )}
         </Section>
 
-        {/* Documents & records */}
-        <Section
+        {/* Documents & records — invited members only; public visitors can't
+            mint signed URLs for the private bucket anyway. */}
+        {isMember && <Section
           title="Documents & records"
           right={(person.records ?? []).length > 0 && (
             <span className="text-xs text-gray-500">{(person.records ?? []).length}/{MAX_RECORDS}</span>
@@ -384,7 +385,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
             onRecordUpload={onRecordUpload}
             updatePerson={updatePerson}
           />
-        </Section>
+        </Section>}
 
         {/* Family */}
         <Section title="Family">
