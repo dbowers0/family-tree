@@ -73,6 +73,40 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
   const childCount = myUnions.reduce((n, u) => n + u.children.length, 0);
   const spouseCount = myUnions.filter((u) => u.partners.length === 2).length;
 
+  /* ---- moving between parent couples ----
+     Attaching a child to the wrong couple is an easy mistake (a remarried
+     parent has several unions), and until now the only way out was deleting
+     the person — profile, photos and all. This moves just the link.
+
+     A person can't be moved under themselves or any of their descendants;
+     those couples are filtered out rather than rejected with an error. */
+  const myRelation = parentUnion?.children.find((c) => c.personId === person.id)?.relation ?? "biological";
+  const descendantIds = (() => {
+    const seen = new Set();
+    const walk = (pid) => tree.unions.forEach((u) => {
+      if (!u.partners.includes(pid)) return;
+      u.children.forEach((c) => { if (!seen.has(c.personId)) { seen.add(c.personId); walk(c.personId); } });
+    });
+    walk(person.id);
+    return seen;
+  })();
+  const coupleLabel = (u) => {
+    const names = u.partners.map((id) => tree.people[id]).filter(Boolean).map(fullName);
+    return names.length ? names.join(" & ") : "Unknown couple";
+  };
+  const eligibleParentUnions = tree.unions.filter((u) =>
+    u.id !== parentUnion?.id &&
+    !u.partners.includes(person.id) &&
+    !u.partners.some((p) => descendantIds.has(p)) &&
+    u.partners.length > 0);
+  const moveToParents = (targetUnionId) => {
+    if (parentUnion) updateUnion(parentUnion.id, { children: parentUnion.children.filter((c) => c.personId !== person.id) });
+    if (targetUnionId) {
+      const tu = tree.unions.find((u) => u.id === targetUnionId);
+      if (tu) updateUnion(tu.id, { children: [...tu.children, { personId: person.id, relation: myRelation }] });
+    }
+  };
+
   const save = () => { updatePerson(person.id, form); setEditing(false); };
 
   const onPhoto = async (e) => {
@@ -395,6 +429,25 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
               <div>
                 <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Parents</h4>
                 {parents.map((p) => <PersonChipButton key={p.id} p={p} onClick={() => onSelect(p.id)} />)}
+                {canEdit && eligibleParentUnions.length > 0 && (
+                  <div className="mt-1.5">
+                    <TSelect value="" aria-label="Move to different parents"
+                      onChange={(e) => {
+                        const v = e.target.value; e.target.value = "";
+                        if (!v) return;
+                        const label = v === "__none__" ? "no parents" : coupleLabel(tree.unions.find((u) => u.id === v));
+                        if (window.confirm(`Move ${fullName(person)} to ${label}? This changes which family they appear under.`)) {
+                          moveToParents(v === "__none__" ? null : v);
+                        }
+                      }}>
+                      <option value="">Move to different parents…</option>
+                      {eligibleParentUnions.map((u) => (
+                        <option key={u.id} value={u.id}>{coupleLabel(u)}</option>
+                      ))}
+                      <option value="__none__">No parents (detach)</option>
+                    </TSelect>
+                  </div>
+                )}
               </div>
             )}
             {siblings.length > 0 && (
