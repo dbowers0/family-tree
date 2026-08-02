@@ -2,12 +2,13 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, Download, Upload, ChevronLeft, Users,
-  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X, Network, Focus, History,
+  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X, Network, Focus, History, GitCompareArrows,
 } from "lucide-react";
 import * as api from "../lib/api";
 import { supabase } from "../lib/supabase";
 import { buildLayout, focusSubset, CW, CH } from "../lib/layout";
 import { diffTree } from "../lib/ops";
+import { findRelationship } from "../lib/relationship";
 import { uid, newPerson, fullName, lifespan, countDescendants, blankPersonForm } from "../lib/model";
 import { Avatar, ringColor, Modal, PersonModalForm, AddChildForm, AddParentsForm, PersonChipButton } from "./ui";
 import PersonPage from "./PersonPage";
@@ -30,6 +31,8 @@ export default function TreeView({ user }) {
   const [modal, setModal] = useState(null);
   const [showShare, setShowShare] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [relMode, setRelMode] = useState(false);
+  const [relPick, setRelPick] = useState([]); // up to two person ids
   const [query, setQuery] = useState("");
   const [focusId, setFocusId] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
@@ -322,6 +325,27 @@ export default function TreeView({ user }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, centerId]);
 
+  /* ---------- relationship finder ---------- */
+  const relResult = useMemo(() => {
+    if (!tree || relPick.length !== 2) return null;
+    return findRelationship(tree, relPick[0], relPick[1]);
+  }, [tree, relPick]);
+
+  // people sitting on the line between the two picks and their common ancestor
+  const relPath = useMemo(() => {
+    const s = new Set();
+    for (const id of [...(relResult?.chainA ?? []), ...(relResult?.chainB ?? [])]) s.add(id);
+    return s;
+  }, [relResult]);
+
+  const pickForRelationship = (pid) =>
+    setRelPick((cur) =>
+      cur.includes(pid) ? cur.filter((x) => x !== pid)
+      : cur.length >= 2 ? [cur[1], pid]
+      : [...cur, pid]);
+
+  const exitRelMode = () => { setRelMode(false); setRelPick([]); };
+
   /* ---------- find person ---------- */
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -563,6 +587,18 @@ export default function TreeView({ user }) {
                 <Focus size={14} /><span className="hidden sm:inline">Focus</span>
               </button>
             </div>
+            <button title="See how two people are related"
+              onClick={() => {
+                if (relMode) { exitRelMode(); return; }
+                setMode("tree");           // whole family, so anyone is reachable
+                setCollapsed(new Set());   // nobody hidden behind a collapsed branch
+                setRelMode(true);
+              }}
+              className={`flex items-center gap-1 px-2.5 py-1.5 mr-1 text-sm rounded-lg border ${
+                relMode ? "bg-violet-600 text-white border-violet-600" : "text-gray-600 border-gray-300 hover:bg-gray-50"
+              }`}>
+              <GitCompareArrows size={14} /><span className="hidden sm:inline">Relate</span>
+            </button>
             <button title="Fit tree to screen" onClick={fitView} className="p-1.5 mr-1 text-gray-500 hover:bg-gray-100 rounded"><Maximize2 size={15} /></button>
           </>
         )}
@@ -632,15 +668,30 @@ export default function TreeView({ user }) {
                     <div key={n.id}
                       onMouseDown={(e) => e.stopPropagation()}
                       onClick={() => {
+                        if (relMode) { pickForRelationship(n.id); return; }
                         if (mode === "focus" && n.id !== centerId) setCenterId(n.id);
                         else setSelected(n.id);
                       }}
                       style={{ position: "absolute", left: n.x, top: n.y, width: CW, height: CH, transition: "left 450ms ease-in-out, top 450ms ease-in-out" }}
-                      className={`bg-white rounded-xl border-2 shadow-sm cursor-pointer hover:shadow-md px-2 pt-3 pb-1.5 flex flex-col items-center text-center ${
-                        highlightId === n.id ? "border-amber-400 ring-4 ring-amber-200"
+                      className={`relative bg-white rounded-xl border-2 shadow-sm cursor-pointer hover:shadow-md px-2 pt-3 pb-1.5 flex flex-col items-center text-center ${
+                        relMode && relPick.includes(n.id) ? "border-violet-500 ring-4 ring-violet-200"
+                          : relMode && relResult?.commonAncestorId === n.id ? "border-amber-400 ring-4 ring-amber-200"
+                          : relMode && relPath.has(n.id) ? "border-violet-300 ring-2 ring-violet-100"
+                          : relMode ? "border-gray-200 opacity-60 hover:opacity-100 hover:border-violet-300"
+                          : highlightId === n.id ? "border-amber-400 ring-4 ring-amber-200"
                           : mode === "focus" && n.id === centerId ? "border-blue-400 ring-2 ring-blue-200"
                           : "border-gray-200 hover:border-blue-300"
                       }`}>
+                      {relMode && relPick.includes(n.id) && (
+                        <span className="absolute -top-2.5 -left-2.5 w-6 h-6 rounded-full bg-violet-600 text-white text-xs font-bold flex items-center justify-center shadow">
+                          {relPick.indexOf(n.id) + 1}
+                        </span>
+                      )}
+                      {relMode && relResult?.commonAncestorId === n.id && (
+                        <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[10px] font-semibold shadow">
+                          common ancestor
+                        </span>
+                      )}
                       <Avatar p={p} size={56} text="text-lg" className={`ring-2 ring-offset-2 ${ringColor(p.gender)}`} />
                       <div className="mt-2 w-full text-sm font-semibold text-gray-800 leading-tight line-clamp-2 break-words">{fullName(p)}</div>
                       <div className="text-xs text-gray-500 mt-0.5">{lifespan(p)}</div>
@@ -660,6 +711,71 @@ export default function TreeView({ user }) {
           </div>
         )}
       </div>
+
+      {/* Relationship finder panel */}
+      {relMode && !person && (
+        <div className="fixed bottom-0 left-0 right-0 z-40 flex justify-center p-4 pointer-events-none">
+          <div className="pointer-events-auto bg-white border border-violet-200 shadow-xl rounded-xl px-4 py-3 max-w-lg w-full">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                {relPick.length < 2 ? (
+                  <>
+                    <div className="text-sm font-semibold text-gray-800">
+                      {relPick.length === 0 ? "Pick two people" : "Now pick a second person"}
+                    </div>
+                    <div className="text-xs text-gray-500 mt-0.5">
+                      {relPick.length === 0
+                        ? "Tap anyone on the tree to see how they're related."
+                        : `Comparing with ${fullName(tree.people[relPick[0]] ?? {})}.`}
+                    </div>
+                  </>
+                ) : relResult?.kind === "none" ? (
+                  <>
+                    <div className="text-sm font-semibold text-gray-800">No connection found</div>
+                    <div className="text-xs text-gray-500 mt-0.5">
+                      {fullName(tree.people[relPick[0]] ?? {})} and {fullName(tree.people[relPick[1]] ?? {})} aren't
+                      linked anywhere in this tree yet.
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-sm text-gray-800">
+                      <b>{fullName(tree.people[relPick[1]] ?? {})}</b> is{" "}
+                      <b>{fullName(tree.people[relPick[0]] ?? {})}</b>'s{" "}
+                      <span className="text-violet-700 font-semibold">{relResult.label}</span>
+                      {relResult.note ? <span className="text-gray-400"> ({relResult.note})</span> : null}.
+                    </div>
+                    {relResult.detail && (
+                      <div className="text-xs text-gray-500 mt-1">{relResult.detail}</div>
+                    )}
+                    {relResult.alsoBlood && (
+                      <div className="text-xs text-gray-500 mt-1">Also their {relResult.alsoBlood}.</div>
+                    )}
+                    {relResult.commonAncestorId && tree.people[relResult.commonAncestorId] && (
+                      <div className="text-xs text-gray-500 mt-1">
+                        Common ancestor: <b className="text-gray-700">{fullName(tree.people[relResult.commonAncestorId])}</b>
+                        {" — "}{relResult.generations.a} generation{relResult.generations.a === 1 ? "" : "s"} up from the first,
+                        {" "}{relResult.generations.b} from the second.
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+              <div className="flex items-center gap-1 flex-shrink-0">
+                {relPick.length > 0 && (
+                  <button onClick={() => setRelPick([])}
+                    className="text-xs px-2 py-1 border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-600">
+                    Clear
+                  </button>
+                )}
+                <button onClick={exitRelMode} className="p-1.5 text-gray-400 hover:text-gray-700 rounded hover:bg-gray-100">
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Undo toast */}
       {undoState && (
