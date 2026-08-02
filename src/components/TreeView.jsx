@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, Download, Upload, ChevronLeft, Users,
@@ -536,9 +537,18 @@ export default function TreeView({ user }) {
         />
         <span className="text-xs text-gray-400 hidden sm:inline">{Object.keys(tree.people).length} people</span>
         {canEdit ? (
-          <span className={`text-xs ${saveState === "error" ? "text-red-500" : "text-gray-400"}`}>
-            {saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
-          </span>
+          <>
+            {/* phones get a status dot; the text only appears from sm up */}
+            <span
+              title={saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
+              className={`sm:hidden w-2 h-2 rounded-full ${
+                saveState === "saving" ? "bg-amber-400 animate-pulse" : saveState === "error" ? "bg-red-500" : "bg-emerald-500"
+              }`}
+            />
+            <span className={`text-xs hidden sm:inline ${saveState === "error" ? "text-red-500" : "text-gray-400"}`}>
+              {saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
+            </span>
+          </>
         ) : (
           <span className="flex items-center gap-1 text-xs text-amber-600 bg-amber-50 rounded-full px-2 py-0.5"><Eye size={11} /> View only</span>
         )}
@@ -553,26 +563,31 @@ export default function TreeView({ user }) {
             className="pl-7 pr-2 py-1.5 text-sm border border-gray-300 rounded-lg w-36 sm:w-52 focus:outline-none focus:ring-2 focus:ring-blue-400"
           />
           {query.trim() && (() => {
-            // fixed positioning: the toolbar scrolls horizontally on mobile,
-            // so an absolutely-positioned dropdown inside it would be clipped
+            // Portal to <body>: the toolbar is a horizontal scroll container,
+            // and mobile browsers clip or misstack position:fixed elements
+            // rendered inside one. Escaping the container fixes both.
             const r = searchInputRef.current?.getBoundingClientRect();
             const style = {
               position: "fixed",
               top: (r?.bottom ?? 48) + 6,
               left: Math.max(8, Math.min(r?.left ?? 8, window.innerWidth - 272)),
+              zIndex: 100,
             };
-            return results.length > 0 ? (
-              <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50 max-h-80 overflow-y-auto py-1">
-                {results.map((p) => (
-                  <div key={p.id} onMouseDown={() => jumpTo(p)}>
-                    <PersonChipButton p={p} />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50 px-3 py-2 text-sm text-gray-400">
-                No one matches "{query.trim()}"
-              </div>
+            return createPortal(
+              results.length > 0 ? (
+                <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg max-h-80 overflow-y-auto py-1">
+                  {results.map((p) => (
+                    <div key={p.id} onMouseDown={() => jumpTo(p)}>
+                      <PersonChipButton p={p} />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div style={style} className="w-64 bg-white border border-gray-200 rounded-lg shadow-lg px-3 py-2 text-sm text-gray-400">
+                  No one matches "{query.trim()}"
+                </div>
+              ),
+              document.body
             );
           })()}
         </div>
