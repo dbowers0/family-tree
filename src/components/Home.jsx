@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Trash2, Pencil, Copy, Upload, Users, LogOut, Share2, Globe, Search, Settings as SettingsIcon } from "lucide-react";
+import { Plus, Trash2, Pencil, Copy, Upload, Users, LogOut, Share2, Globe, Search, MapPin, Settings as SettingsIcon } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import * as api from "../lib/api";
 import { buildSampleTreeData, emptyTreeData } from "../lib/model";
@@ -14,8 +14,13 @@ export default function Home({ user }) {
   const navigate = useNavigate();
 
   const [pubQuery, setPubQuery] = useState("");
-  const [pubResults, setPubResults] = useState(null);
+  const [pubResults, setPubResults] = useState(null);   // people matches
   const [pubBusy, setPubBusy] = useState(false);
+  const [browse, setBrowse] = useState(null);           // public tree directory
+  const [browseSort, setBrowseSort] = useState("updated");
+  const [browseBusy, setBrowseBusy] = useState(false);
+  const [browseOffset, setBrowseOffset] = useState(0);
+  const PAGE = 12;
 
   const load = () => api.listTrees().then(setTrees).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
@@ -33,6 +38,25 @@ export default function Home({ user }) {
     }, 350);
     return () => clearTimeout(t);
   }, [pubQuery]);
+
+  /* The tree directory. The same box filters trees by name/surname, so both
+     "browse what's here" and "find my family" work from one input. */
+  const loadBrowse = (offset = 0, append = false) => {
+    setBrowseBusy(true);
+    api.browsePublicTrees({ query: pubQuery.trim(), sort: browseSort, limit: PAGE, offset })
+      .then((rows) => {
+        setBrowse((cur) => (append && cur ? [...cur, ...rows] : rows));
+        setBrowseOffset(offset);
+      })
+      .catch((e) => setErr(e.message))
+      .finally(() => setBrowseBusy(false));
+  };
+
+  useEffect(() => {
+    const t = setTimeout(() => loadBrowse(0, false), 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pubQuery, browseSort]);
 
   const createTree = async (data, treeName) => {
     try {
@@ -160,29 +184,39 @@ export default function Home({ user }) {
             <Globe size={15} /> Explore public trees
           </h2>
           <p className="text-xs text-gray-500 mb-3">
-            Search people in family trees other members have made public — you might find a branch of your own.
+            Family trees other members have made public. Search a surname to see whether your family is already here.
           </p>
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-            <input
-              aria-label="Search public trees"
-              value={pubQuery}
-              onChange={(e) => setPubQuery(e.target.value)}
-              placeholder="Search by name, e.g. Marion Crawford"
-              className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
-            />
+
+          <div className="flex gap-2 mb-3">
+            <div className="relative flex-1">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+              <input
+                aria-label="Search public trees"
+                value={pubQuery}
+                onChange={(e) => setPubQuery(e.target.value)}
+                placeholder="Search a surname or tree name…"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
+              />
+            </div>
+            <select
+              aria-label="Sort public trees"
+              value={browseSort}
+              onChange={(e) => setBrowseSort(e.target.value)}
+              className="px-2 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+              <option value="updated">Recently updated</option>
+              <option value="largest">Largest</option>
+              <option value="newest">Newest</option>
+            </select>
           </div>
 
-          {pubBusy && <p className="text-xs text-gray-500 mt-2">Searching…</p>}
-
-          {pubResults && !pubBusy && (
-            pubResults.length === 0 ? (
-              <p className="text-sm text-gray-500 mt-3">
-                Nobody by that name in a public tree yet.
-              </p>
-            ) : (
-              <div className="mt-3 grid grid-cols-1 gap-2">
-                {pubResults.map((r) => (
+          {/* People matches — only while actively searching */}
+          {pubResults && pubResults.length > 0 && (
+            <div className="mb-5">
+              <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
+                People named "{pubQuery.trim()}"
+              </h3>
+              <div className="grid grid-cols-1 gap-2">
+                {pubResults.slice(0, 6).map((r) => (
                   <button
                     key={`${r.tree_id}:${r.person_id}`}
                     onClick={() => navigate(`/tree/${r.tree_id}?p=${r.person_id}`)}
@@ -196,12 +230,75 @@ export default function Home({ user }) {
                       )}
                     </div>
                     <div className="text-xs text-gray-500">
-                      {r.birth_place ? `${r.birth_place} · ` : ""}in <b className="font-medium text-gray-600">{r.tree_name}</b> · {r.people_count} people
+                      {r.birth_place ? `${r.birth_place} · ` : ""}in <b className="font-medium text-gray-600">{r.tree_name}</b>
                     </div>
                   </button>
                 ))}
               </div>
-            )
+            </div>
+          )}
+
+          {/* The tree directory */}
+          <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
+            {pubQuery.trim() ? "Matching trees" : "Trees to explore"}
+          </h3>
+
+          {browse === null && browseBusy ? (
+            <p className="text-sm text-gray-500 py-4">Loading…</p>
+          ) : browse && browse.length === 0 ? (
+            <p className="text-sm text-gray-500 py-4">
+              {pubQuery.trim()
+                ? `No public trees match "${pubQuery.trim()}" yet.`
+                : "No public trees yet — be the first to publish one from a tree's settings."}
+            </p>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {(browse ?? []).map((t) => (
+                  <button
+                    key={t.tree_id}
+                    onClick={() => navigate(`/tree/${t.tree_id}`)}
+                    className="bg-white border border-gray-200 rounded-xl p-4 text-left hover:border-blue-300 hover:shadow-md transition">
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0">
+                        <Globe size={17} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-gray-800 truncate">{t.tree_name}</div>
+                        <div className="text-xs text-gray-500">
+                          {t.people_count} people
+                          {t.earliest && t.latest && t.earliest !== t.latest ? ` · ${t.earliest}–${t.latest}` : ""}
+                        </div>
+
+                        {t.surnames?.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-2">
+                            {t.surnames.map((n) => (
+                              <span key={n} className="text-[11px] font-medium text-gray-700 bg-gray-100 rounded px-1.5 py-0.5">{n}</span>
+                            ))}
+                          </div>
+                        )}
+
+                        {t.places?.length > 0 && (
+                          <div className="flex items-start gap-1 mt-1.5 text-xs text-gray-500">
+                            <MapPin size={11} className="mt-0.5 flex-shrink-0" />
+                            <span className="truncate">{t.places.join(" · ")}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {browse && browse.length > 0 && browse.length < (browse[0]?.total_count ?? 0) && (
+                <button
+                  onClick={() => loadBrowse(browseOffset + PAGE, true)}
+                  disabled={browseBusy}
+                  className="w-full mt-3 px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700 disabled:opacity-50">
+                  {browseBusy ? "Loading…" : `Show more (${browse[0].total_count - browse.length} left)`}
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>

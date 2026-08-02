@@ -23,6 +23,19 @@ export async function setTreeVisibility(treeId, visibility) {
   return data;
 }
 
+/* Directory of public trees, summarised by surnames / places / era.
+   sort: "updated" | "largest" | "newest". */
+export async function browsePublicTrees({ query = "", sort = "updated", limit = 24, offset = 0 } = {}) {
+  const { data, error } = await supabase.rpc("browse_public_trees", {
+    _query: query || null,
+    _sort: sort,
+    _limit: limit,
+    _offset: offset,
+  });
+  if (error) throw error;
+  return data ?? [];
+}
+
 /* Search people across every public tree. */
 export async function searchPublicPeople(query, limit = 40) {
   const { data, error } = await supabase.rpc("search_public_people", {
