@@ -612,13 +612,18 @@ export default function TreeView({ user }) {
                   min-w-0 — it forced the page wider than the screen. Wrapping
                   it in a shrinkable div is the reliable fix. */}
               <div className="flex-1 min-w-0">
-                <input
-                  aria-label="Tree name"
-                  value={tree.name}
-                  readOnly={!canEdit}
-                  onChange={(e) => updateTree((t) => ({ ...t, name: e.target.value }))}
-                  className="w-full font-semibold text-[15px] text-gray-800 bg-transparent truncate rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-blue-300"
-                />
+                {canEdit ? (
+                  <input
+                    aria-label="Tree name"
+                    value={tree.name}
+                    onChange={(e) => updateTree((t) => ({ ...t, name: e.target.value }))}
+                    className="w-full font-semibold text-[15px] text-gray-800 bg-transparent truncate rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-blue-300"
+                  />
+                ) : (
+                  // Read-only viewers get plain text — a disabled input still
+                  // reads as an editable field and invites a pointless tap.
+                  <h1 className="w-full font-semibold text-[15px] text-gray-800 truncate px-1 py-0.5">{tree.name}</h1>
+                )}
               </div>
               {canEdit ? (
                 <span
@@ -644,13 +649,16 @@ export default function TreeView({ user }) {
         {/* Desktop bar */}
         <div className="hidden sm:flex items-center gap-3 px-4 py-2.5">
         <button onClick={() => navigate("/")} className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 flex-shrink-0"><ChevronLeft size={17} /><span className="hidden sm:inline"> Trees</span></button>
-        <input
-          aria-label="Tree name"
-          value={tree.name}
-          readOnly={!canEdit}
-          onChange={(e) => updateTree((t) => ({ ...t, name: e.target.value }))}
-          className="font-semibold text-gray-800 bg-transparent border border-transparent hover:border-gray-300 focus:border-blue-400 rounded px-2 py-0.5 focus:outline-none min-w-0 w-28 sm:w-64"
-        />
+        {canEdit ? (
+          <input
+            aria-label="Tree name"
+            value={tree.name}
+            onChange={(e) => updateTree((t) => ({ ...t, name: e.target.value }))}
+            className="font-semibold text-gray-800 bg-transparent border border-transparent hover:border-gray-300 focus:border-blue-400 rounded px-2 py-0.5 focus:outline-none min-w-0 w-28 sm:w-64"
+          />
+        ) : (
+          <h1 className="font-semibold text-gray-800 px-2 py-0.5 truncate min-w-0 w-28 sm:w-64">{tree.name}</h1>
+        )}
         <span className="text-xs text-gray-500 hidden sm:inline">{Object.keys(tree.people).length} people</span>
         {canEdit ? (
           <span className={`text-xs ${saveState === "error" ? "text-red-500" : "text-gray-500"}`}>
