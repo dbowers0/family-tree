@@ -15,8 +15,8 @@ export const MAX_SCRAPBOOK_PHOTOS = 30;
 export const PERSON_KEYS = ["firstName", "lastName", "gender", "birthDate", "birthPlace", "deathDate", "causeOfDeath", "burialPlace", "occupation", "notes", "bio", "photo", "gallery", "socials", "records"];
 
 /* Documents and records attached to a person: certificates, census pages,
-   obituaries, service records. Stored in a private bucket and served through
-   short-lived signed URLs, since these often carry sensitive detail. */
+   service records, newspaper clippings. Stored in a private bucket and served
+   through short-lived signed URLs, since these often carry sensitive detail. */
 export const MAX_RECORDS = 25;
 export const MAX_RECORD_MB = 10;
 export const RECORD_MIME = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic"];
@@ -24,11 +24,12 @@ export const RECORD_MIME = ["application/pdf", "image/jpeg", "image/png", "image
 export const RECORD_TYPES = [
   { key: "birth", label: "Birth" },
   { key: "marriage", label: "Marriage" },
-  { key: "death", label: "Death" },
   { key: "census", label: "Census" },
   { key: "military", label: "Military" },
   { key: "immigration", label: "Immigration" },
-  { key: "obituary", label: "Obituary" },
+  { key: "education", label: "Education" },
+  { key: "employment", label: "Employment" },
+  { key: "property", label: "Property" },
   { key: "newspaper", label: "Newspaper" },
   { key: "legal", label: "Legal" },
   { key: "other", label: "Other" },

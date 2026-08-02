@@ -95,7 +95,7 @@ export default function RecordsSection({ person, canEdit, onRecordUpload, update
           <Paperclip size={26} className="mx-auto text-gray-300 mb-2" />
           <p className="text-sm text-gray-400">
             {canEdit
-              ? "Attach a birth certificate, census page, obituary — PDFs or scans."
+              ? "Attach a birth certificate, census page, marriage licence — PDFs or scans."
               : "No records attached yet."}
           </p>
         </button>
