@@ -33,8 +33,13 @@ export async function searchPublicPeople(query, limit = 40) {
   return data ?? [];
 }
 
+/* Goes through a function rather than selecting the row directly: members get
+   the tree untouched, while a signed-in stranger opening a *public* tree gets
+   a copy with socials, scrapbook, records and timeline events stripped out
+   server-side. Hiding those in the browser wouldn't be privacy — the data
+   would still be sitting in the response. */
 export async function getTree(id) {
-  const { data, error } = await supabase.from("trees").select("*").eq("id", id).single();
+  const { data, error } = await supabase.rpc("get_tree_for_viewer", { _tree_id: id });
   if (error) throw error;
   return data;
 }
