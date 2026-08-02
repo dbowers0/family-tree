@@ -121,7 +121,9 @@ export default function Home({ user }) {
                       <div>
                         <div className="font-semibold text-gray-800 flex items-center gap-2">
                           {t.name}
-                          {!mine && <span className="flex items-center gap-1 text-xs font-normal text-blue-600 bg-blue-50 rounded-full px-2 py-0.5"><Share2 size={10} /> Shared with you</span>}
+                          {/* "Shared with you" means someone invited you by email — not
+                              simply that the tree is public and you found it. */}
+                          {!mine && t.visibility !== "public" && <span className="flex items-center gap-1 text-xs font-normal text-blue-600 bg-blue-50 rounded-full px-2 py-0.5"><Share2 size={10} /> Shared with you</span>}
                           {t.visibility === "public" && <span className="flex items-center gap-1 text-xs font-normal text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5"><Globe size={10} /> Public</span>}
                         </div>
                         <div className="text-xs text-gray-500">
