@@ -174,6 +174,17 @@ export function findSuggestions(myTree, theirTree, { treeId, treeName } = {}) {
   const theirPeople = theirTree.people ?? {};
   const out = [];
 
+  /* Someone can be reachable from several anchors — their mother is also their
+     father's wife — so "do I already have this person?" has to be asked of the
+     whole tree, not just the anchor's neighbours in that one relation.
+     Otherwise we propose creating a second copy of someone already present. */
+  const myAll = Object.values(myPeople);
+  const alreadyMine = (cand) =>
+    myAll.some((m) => {
+      const sc = personScore(m, cand);
+      return sc !== null && sc >= CORROB_MIN;
+    });
+
   for (const [myId, mine] of Object.entries(myPeople)) {
     let best = null;
     for (const [theirId, theirs] of Object.entries(theirPeople)) {
@@ -201,11 +212,7 @@ export function findSuggestions(myTree, theirTree, { treeId, treeName } = {}) {
     // 1) relatives they have that I don't
     for (const rel of ["parents", "spouses", "children", "siblings"]) {
       for (const t of theirsN[rel]) {
-        const already = mineN[rel].some((m) => {
-          const s = personScore(m, t);
-          return s !== null && s >= CORROB_MIN;
-        });
-        if (already) continue;
+        if (alreadyMine(t)) continue;
         // a sibling can only be attached if I already know the parents
         if (rel === "siblings" && mineN.parents.length === 0) continue;
         out.push({
@@ -230,5 +237,40 @@ export function findSuggestions(myTree, theirTree, { treeId, treeName } = {}) {
     }
   }
 
-  return out.sort((a, b) => b.confidence - a.confidence);
+  return dedupeSuggestions(out);
+}
+
+/* ---------- dedupe ----------
+   The same person surfaces repeatedly: reachable from two anchors within one
+   tree (a mother is also a father's wife), and again from every public tree
+   that happens to contain them. Collapse to one card each, keeping whichever
+   version we're most confident about.
+
+   Field suggestions collapse per person too. We keep the single best source
+   rather than merging fields from several trees, so the card's attribution
+   stays truthful — trees disagree, and "this came from X" should mean it. */
+export function dedupeSuggestions(list) {
+  const byConfidence = [...list].sort((a, b) => b.confidence - a.confidence);
+  const relatives = [];
+  const fieldsByAnchor = new Map();
+
+  for (const s of byConfidence) {
+    if (s.kind === "field") {
+      if (!fieldsByAnchor.has(s.anchorId)) fieldsByAnchor.set(s.anchorId, s);
+      continue;
+    }
+    const dup = relatives.find((k) => {
+      if (k.sourceTreeId === s.sourceTreeId && k.subjectPersonId === s.subjectPersonId) return true;
+      const sc = personScore(k.person, s.person);   // same human, different tree
+      return sc !== null && sc >= CORROB_MIN;
+    });
+    if (dup) {
+      // remember the other ways in, so a later "link instead" step can use them
+      (dup.alsoVia ??= []).push({ relation: s.relation, anchorId: s.anchorId, anchorName: s.anchorName });
+      continue;
+    }
+    relatives.push(s);
+  }
+
+  return [...relatives, ...fieldsByAnchor.values()].sort((a, b) => b.confidence - a.confidence);
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Sparkles, X, Check, Search, UserPlus, PencilLine, ExternalLink, ShieldQuestion } from "lucide-react";
 import * as api from "../lib/api";
-import { findSuggestions, yearOf } from "../lib/matching";
+import { findSuggestions, dedupeSuggestions, yearOf } from "../lib/matching";
 import { fullName, lifespan } from "../lib/model";
 
 const RELATION_LABEL = { parent: "parent", spouse: "spouse", child: "child", sibling: "sibling" };
@@ -67,9 +67,12 @@ export default function SuggestionsModal({ tree, onClose, onApply }) {
         } catch { /* a tree may have gone private mid-scan — skip it */ }
       }
 
-      setItems(found);
-      setStatus(found.length
-        ? `${found.length} suggestion${found.length === 1 ? "" : "s"} from ${candidates.length} public tree${candidates.length === 1 ? "" : "s"}.`
+      // the same person often appears in several public trees — collapse again
+      // now that every candidate tree's results are in one pile
+      const deduped = dedupeSuggestions(found);
+      setItems(deduped);
+      setStatus(deduped.length
+        ? `${deduped.length} suggestion${deduped.length === 1 ? "" : "s"} from ${candidates.length} public tree${candidates.length === 1 ? "" : "s"}.`
         : "No confident matches found. Suggestions only appear when a relative corroborates the match, so this is normal for smaller trees.");
       setPhase("done");
     } catch (e) {
