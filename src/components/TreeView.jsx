@@ -816,23 +816,15 @@ export default function TreeView({ user }) {
             ) : (
               <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, transformOrigin: "0 0", width: layout.w, height: layout.h, position: "relative", transition: animating ? "transform 450ms ease-in-out" : undefined }}>
                 <svg aria-hidden="true" width={layout.w} height={layout.h} className={`absolute top-0 left-0 pointer-events-none ${animating ? "opacity-0" : "opacity-100 transition-opacity duration-300"}`}>
-                  {/* crossLink: a parent-child line that had to travel across the
-                      chart because the two ends couldn't be placed adjacently.
-                      Dashed to show it is taking a detour, but drawn heavier and
-                      darker than a normal rail — it carries exactly as much
-                      meaning, and a relationship you can barely see reads as an
-                      absent one. */}
+                  {/* A link that takes a detour across the chart is drawn exactly
+                      like any other: it is the same relationship, and only the
+                      route differs. Styling it apart implied a different kind of
+                      connection. The only line that looks different is a
+                      non-biological one, where the difference is real. */}
                   {layout.links.map((l, i) => (
                     <polyline key={i} points={l.pts.map((p) => p.join(",")).join(" ")} fill="none"
-                      stroke={l.crossLink ? "#7c3aed" : l.relation && l.relation !== "biological" ? "#a78bfa" : "#9ca3af"}
-                      strokeWidth={l.crossLink ? 2 : 1.5}
-                      strokeDasharray={l.crossLink ? "8 5" : l.relation && l.relation !== "biological" ? "4 3" : ""} />
-                  ))}
-                  {/* a dot where the detoured link meets the child, so the eye
-                      can find which card it actually lands on */}
-                  {layout.links.filter((l) => l.crossLink).map((l, i) => (
-                    <circle key={"cl" + i} cx={l.pts[l.pts.length - 1][0]} cy={l.pts[l.pts.length - 1][1]}
-                      r="3.5" fill="#7c3aed" />
+                      stroke={l.relation && l.relation !== "biological" ? "#a78bfa" : "#9ca3af"}
+                      strokeWidth="1.5" strokeDasharray={l.relation && l.relation !== "biological" ? "4 3" : ""} />
                   ))}
                   {layout.marriages.map((m, i) => (
                     <g key={"m" + i}>
