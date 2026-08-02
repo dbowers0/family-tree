@@ -171,6 +171,60 @@ export async function deleteTree(id) {
   if (error) throw error;
 }
 
+/* ---------- Family threads ----------
+   Members only — viewer is enough, public visitors get nothing. Enforced by
+   RLS; the UI hiding the entry point is a courtesy, not the security. */
+
+export async function listThreads(treeId) {
+  const { data, error } = await supabase
+    .from("tree_threads")
+    .select("id, title, body, author_email, created_at, last_post_at, reply_count")
+    .eq("tree_id", treeId)
+    .order("last_post_at", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function createThread(treeId, title, body, user) {
+  const { data, error } = await supabase
+    .from("tree_threads")
+    .insert({ tree_id: treeId, title, body, author_id: user.id, author_email: user.email })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function listThreadPosts(threadId) {
+  const { data, error } = await supabase
+    .from("tree_thread_posts")
+    .select("id, body, author_id, author_email, created_at")
+    .eq("thread_id", threadId)
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function addThreadPost(treeId, threadId, body, user) {
+  const { data, error } = await supabase
+    .from("tree_thread_posts")
+    .insert({ tree_id: treeId, thread_id: threadId, body, author_id: user.id, author_email: user.email })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteThread(threadId) {
+  const { error } = await supabase.from("tree_threads").delete().eq("id", threadId);
+  if (error) throw error;
+}
+
+export async function deleteThreadPost(postId) {
+  const { error } = await supabase.from("tree_thread_posts").delete().eq("id", postId);
+  if (error) throw error;
+}
+
 /* ---------- Sharing ---------- */
 
 export async function listShares(treeId) {

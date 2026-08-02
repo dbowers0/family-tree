@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, ChevronLeft, Users,
-  Maximize2, ChevronDown, ChevronUp, Settings as SettingsIcon, Eye, Search, X, Network, Focus, History, GitCompareArrows, Sparkles,
+  Maximize2, ChevronDown, ChevronUp, Settings as SettingsIcon, Eye, Search, X, Network, Focus, History, GitCompareArrows, Sparkles, MessagesSquare,
 } from "lucide-react";
 import * as api from "../lib/api";
 import { supabase } from "../lib/supabase";
@@ -760,6 +760,8 @@ export default function TreeView({ user }) {
             toolbar was squeezing the search box to fit them. */}
         {canEdit && <button title="Find relatives in public trees" onClick={() => setShowSuggest(true)} className={TB_PLAIN}><Sparkles size={14} /><span className="hidden lg:inline">Find relatives</span></button>}
         {isMember && <button title="Change history" onClick={() => setShowHistory(true)} className={TB_PLAIN}><History size={14} /><span className="hidden sm:inline">History</span></button>}
+        {/* members only — a public visitor shouldn't even see that the family talks here */}
+        {isMember && <button title="Family threads" onClick={() => navigate(`/tree/${id}/threads`)} className={TB_PLAIN}><MessagesSquare size={14} /><span className="hidden lg:inline">Threads</span></button>}
         </div>
 
         {/* Search results — portalled to <body> so neither the phone bar nor the
@@ -1019,6 +1021,11 @@ export default function TreeView({ user }) {
               <SheetRow icon={History} label="Change history"
                 desc="See who changed what, and restore any earlier version"
                 onClick={() => { setShowHistory(true); setShowMenu(false); }} />
+            )}
+            {isMember && (
+              <SheetRow icon={MessagesSquare} label="Family threads"
+                desc="Start a topic — an event, a memory, a question for everyone"
+                onClick={() => { setShowMenu(false); navigate(`/tree/${id}/threads`); }} />
             )}
 
           </div>
