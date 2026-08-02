@@ -49,6 +49,21 @@ export default function TreeView({ user }) {
   const [role, setRole] = useState(null); // owner | editor | viewer
   const [loadError, setLoadError] = useState("");
   const [saveState, setSaveState] = useState("saved"); // saved | saving | error
+  /* The indicator only exists around an actual save: "Saving…" while in
+     flight, "Saved" for a moment as confirmation, then nothing. A permanent
+     "Saved" is furniture — it was on screen before the first edit was ever
+     made. Errors stay visible until resolved; that's the state that matters. */
+  const [showSaved, setShowSaved] = useState(false);
+  const prevSaveRef = useRef("saved");
+  useEffect(() => {
+    const was = prevSaveRef.current;
+    prevSaveRef.current = saveState;
+    if (was === "saving" && saveState === "saved") {
+      setShowSaved(true);
+      const t = setTimeout(() => setShowSaved(false), 2000);
+      return () => clearTimeout(t);
+    }
+  }, [saveState]);
   const [collapsed, setCollapsed] = useState(() => new Set());
   const [view, setView] = useState({ x: 30, y: 20, z: 0.9 }); // pan + zoom, updated atomically
   const fittedRef = useRef(false);
@@ -671,14 +686,16 @@ export default function TreeView({ user }) {
                 )}
               </div>
               {canEdit ? (
-                <span
-                  role="status"
-                  aria-label={saveState === "saving" ? "Saving" : saveState === "error" ? "Save failed" : "Saved"}
-                  title={saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
-                  className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                    saveState === "saving" ? "bg-amber-400 animate-pulse" : saveState === "error" ? "bg-red-500" : "bg-emerald-500"
-                  }`}
-                />
+                (saveState !== "saved" || showSaved) && (
+                  <span
+                    role="status"
+                    aria-label={saveState === "saving" ? "Saving" : saveState === "error" ? "Save failed" : "Saved"}
+                    title={saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
+                    className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                      saveState === "saving" ? "bg-amber-400 animate-pulse" : saveState === "error" ? "bg-red-500" : "bg-emerald-500"
+                    }`}
+                  />
+                )
               ) : (
                 <span title="View only" className="flex-shrink-0 text-amber-600"><Eye size={14} /></span>
               )}
@@ -706,9 +723,11 @@ export default function TreeView({ user }) {
         )}
         <span className="text-xs text-gray-500 hidden sm:inline">{Object.keys(tree.people).length} people</span>
         {canEdit ? (
-          <span className={`text-xs ${saveState === "error" ? "text-red-500" : "text-gray-500"}`}>
-            {saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
-          </span>
+          (saveState !== "saved" || showSaved) && (
+            <span role="status" className={`text-xs ${saveState === "error" ? "text-red-500" : "text-gray-500"}`}>
+              {saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed — check connection" : "Saved"}
+            </span>
+          )
         ) : (
           <span className="flex items-center gap-1 text-xs text-amber-600 bg-amber-50 rounded-full px-2 py-0.5"><Eye size={11} /> View only</span>
         )}
