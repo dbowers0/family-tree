@@ -18,7 +18,18 @@
    Takes [{ "last": "crawford", "year": 1948 }, ...] from your tree and
    returns the public trees with plausible matches, best first. */
 
-create or replace function public.find_candidate_trees(_probes jsonb, _limit int default 5)
+/* _exclude is the caller's own tree. A public tree is a perfect match for
+   itself, so without this it always ranks first and burns one of the few
+   candidate slots — the client used to filter it out only after the LIMIT had
+   already been applied, quietly costing a real candidate every scan. */
+
+drop function if exists public.find_candidate_trees(jsonb, int);
+
+create or replace function public.find_candidate_trees(
+  _probes  jsonb,
+  _limit   int  default 5,
+  _exclude uuid default null
+)
 returns table (
   tree_id   uuid,
   tree_name text,
@@ -38,6 +49,7 @@ as $$
   join trees t on t.id = pp.tree_id
   join probe on lower(pp.last_name) = probe.last_name
   where t.visibility = 'public'
+    and (_exclude is null or pp.tree_id <> _exclude)
     and (
       probe.year is null
       or pp.birth_date is null
@@ -79,5 +91,5 @@ create policy "feedback: writable by editors"
   using (is_tree_owner(tree_id) or my_share_role(tree_id) = 'editor')
   with check (is_tree_owner(tree_id) or my_share_role(tree_id) = 'editor');
 
-revoke execute on function public.find_candidate_trees(jsonb, int) from anon, public;
-grant  execute on function public.find_candidate_trees(jsonb, int) to authenticated;
+revoke execute on function public.find_candidate_trees(jsonb, int, uuid) from anon, public;
+grant  execute on function public.find_candidate_trees(jsonb, int, uuid) to authenticated;

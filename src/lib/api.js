@@ -39,13 +39,25 @@ export async function browsePublicTrees({ query = "", sort = "updated", limit = 
 /* ---------- Cross-tree suggestions ---------- */
 
 /* Which public trees plausibly overlap with mine? probes: [{last, year}] */
-export async function findCandidateTrees(probes, limit = 5) {
+/* _exclude was added later. Vercel deploys the moment code is pushed, so for
+   the minutes before the matching SQL is re-run the old two-argument function
+   is all that exists — fall back to it rather than breaking the feature, and
+   drop the caller's own tree client-side in that case. */
+export async function findCandidateTrees(probes, limit = 5, excludeTreeId = null) {
   const { data, error } = await supabase.rpc("find_candidate_trees", {
     _probes: probes,
     _limit: limit,
+    _exclude: excludeTreeId,
   });
-  if (error) throw error;
-  return data ?? [];
+  if (!error) return data ?? [];
+  if (error.code !== "PGRST202") throw error;   // not "no such function"
+
+  const { data: old, error: oldErr } = await supabase.rpc("find_candidate_trees", {
+    _probes: probes,
+    _limit: limit,
+  });
+  if (oldErr) throw oldErr;
+  return (old ?? []).filter((c) => c.tree_id !== excludeTreeId);
 }
 
 export async function listSuggestionFeedback(treeId) {

@@ -125,6 +125,15 @@ export function personScore(a, b) {
 export const ANCHOR_MIN = 55;   // plausible same-person
 export const CORROB_MIN = 55;   // a neighbour must clear this too
 
+/* Deciding "I already have this person" needs a higher bar than corroborating
+   a neighbour, because it is asked of the WHOLE tree. At 55 a shared first and
+   last name alone clears it (30 + 32), so in a tree full of Bowerses every
+   suggested Bowers looked like a duplicate of somebody and got silently
+   dropped. 72 means the name must be backed by something — a birth year within
+   two years, or an overlapping birthplace — before we call it the same person.
+   Name reuse across generations is the norm in families, not the exception. */
+export const DUPE_MIN = 72;
+
 /* ---------- neighbours ---------- */
 
 function neighbours(idx, people, pid) {
@@ -167,23 +176,36 @@ const FILLABLE = ["middleName", "birthDate", "birthPlace", "deathDate", "burialP
 /* ---------- main ----------
    myTree / theirTree are both { people, unions }. theirTree must already be
    the redacted public copy — this never sees private fields. */
-export function findSuggestions(myTree, theirTree, { treeId, treeName } = {}) {
+export function findSuggestions(myTree, theirTree, { treeId, treeName } = {}, stats = null) {
   const myIdx = buildIndex(myTree);
   const theirIdx = buildIndex(theirTree);
   const myPeople = myTree.people ?? {};
   const theirPeople = theirTree.people ?? {};
   const out = [];
+  const bump = (k) => { if (stats) stats[k] = (stats[k] ?? 0) + 1; };
 
-  /* Someone can be reachable from several anchors — their mother is also their
-     father's wife — so "do I already have this person?" has to be asked of the
-     whole tree, not just the anchor's neighbours in that one relation.
-     Otherwise we propose creating a second copy of someone already present. */
   const myAll = Object.values(myPeople);
-  const alreadyMine = (cand) =>
-    myAll.some((m) => {
-      const sc = personScore(m, cand);
-      return sc !== null && sc >= CORROB_MIN;
-    });
+
+  /* "Do I already have this person?" is asked two ways, because being wrong is
+     costly in both directions: too loose and real discoveries are silenced,
+     too strict and we propose a second copy of someone already in the tree.
+
+       - strong evidence, anywhere in the tree: the name agrees AND a date or
+         place backs it up (DUPE_MIN);
+       - weaker evidence, but local: the name agrees with one of THIS anchor's
+         own relatives. That is the case that actually recurs, since the same
+         person is reachable by several routes — a mother is also a father's
+         wife — and it is safe precisely because it is scoped to the anchor. */
+  const alreadyMine = (cand, mineN) => {
+    if (myAll.some((m) => { const sc = personScore(m, cand); return sc !== null && sc >= DUPE_MIN; })) return true;
+    for (const rel of ["parents", "spouses", "children", "siblings"]) {
+      for (const m of mineN[rel]) {
+        const sc = personScore(m, cand);
+        if (sc !== null && sc >= CORROB_MIN) return true;
+      }
+    }
+    return false;
+  };
 
   for (const [myId, mine] of Object.entries(myPeople)) {
     let best = null;
@@ -193,11 +215,13 @@ export function findSuggestions(myTree, theirTree, { treeId, treeName } = {}) {
       if (!best || s > best.score) best = { theirId, theirs, score: s };
     }
     if (!best) continue;
+    bump("nameMatches");
 
     const mineN = neighbours(myIdx, myPeople, myId);
     const theirsN = neighbours(theirIdx, theirPeople, best.theirId);
     const corrob = corroborations(mineN, theirsN);
-    if (corrob.length === 0) continue;   // unverified name match — never shown
+    if (corrob.length === 0) { bump("uncorroborated"); continue; }  // never shown
+    bump("anchors");
 
     const base = {
       anchorId: myId,
@@ -211,10 +235,15 @@ export function findSuggestions(myTree, theirTree, { treeId, treeName } = {}) {
 
     // 1) relatives they have that I don't
     for (const rel of ["parents", "spouses", "children", "siblings"]) {
+      /* Only suggest what the tree can actually hold. A person gets two parent
+         slots; offering a third produced a card that could never attach, so
+         accepting it dropped a floating node into the tree. */
+      if (rel === "parents" && mineN.parents.length >= 2) { bump("parentSlotsFull"); continue; }
+      // a sibling needs somewhere to hang — the shared parents must exist first
+      if (rel === "siblings" && mineN.parents.length === 0) { bump("siblingNoParents"); continue; }
+
       for (const t of theirsN[rel]) {
-        if (alreadyMine(t)) continue;
-        // a sibling can only be attached if I already know the parents
-        if (rel === "siblings" && mineN.parents.length === 0) continue;
+        if (alreadyMine(t, mineN)) { bump("alreadyMine"); continue; }
         out.push({
           ...base,
           kind: "relative",

@@ -537,9 +537,27 @@ export default function TreeView({ user }) {
 
   const handleRecordUpload = (personId, recordId, file) => api.uploadRecord(tree.id, personId, recordId, file);
 
-  /* Accepting a suggestion is an ordinary edit — same ops, same history. */
+  /* Accepting a suggestion is an ordinary edit — same ops, same history.
+
+     Every branch here must produce a link. An earlier version quietly capped a
+     parent union at two partners with .slice(0, 2), so accepting a third parent
+     added the person and then discarded the connection — leaving a floating
+     node with no way to tell that anything had gone wrong. Where a link can't
+     be made we now refuse and say why; the modal shows the message. */
   const applySuggestion = async (sug) => {
     if (sug.kind === "field") { updatePerson(sug.anchorId, sug.fields); return; }
+
+    const anchor = sug.anchorId;
+    const anchorName = sug.anchorName || "This person";
+    const parentUnion = tree.unions.find((u) => u.children?.some((c) => c.personId === anchor));
+
+    // Check attachability against current state before creating anybody.
+    if (sug.relation === "parent" && (parentUnion?.partners?.length ?? 0) >= 2) {
+      throw new Error(`${anchorName} already has two parents recorded, so there's nowhere to attach this one. Remove one first if this is a correction.`);
+    }
+    if (sug.relation === "sibling" && !parentUnion) {
+      throw new Error(`${anchorName} has no parents in this tree yet, and siblings attach through shared parents. Add a parent first, then scan again.`);
+    }
 
     const p = newPerson({ ...sug.person, id: undefined });
     p.id = uid();
@@ -547,17 +565,15 @@ export default function TreeView({ user }) {
     updateTree((t) => {
       const people = { ...t.people, [p.id]: p };
       let unions = t.unions;
-      const anchor = sug.anchorId;
-      const parentUnion = t.unions.find((u) => u.children.some((c) => c.personId === anchor));
+      // re-find on the live copy: updateTree may run against newer state
+      const pu = t.unions.find((u) => u.children?.some((c) => c.personId === anchor));
 
       if (sug.relation === "parent") {
-        if (parentUnion) {
-          unions = unions.map((u) => u.id === parentUnion.id
-            ? { ...u, partners: [...u.partners, p.id].slice(0, 2) } : u);
-        } else {
-          unions = [...unions, { id: uid(), partners: [p.id], status: "partner",
-            marriageDate: "", endDate: "", children: [{ personId: anchor, relation: "biological" }] }];
-        }
+        if (pu && pu.partners.length >= 2) return t;   // filled up under us
+        unions = pu
+          ? unions.map((u) => u.id === pu.id ? { ...u, partners: [...u.partners, p.id] } : u)
+          : [...unions, { id: uid(), partners: [p.id], status: "partner",
+              marriageDate: "", endDate: "", children: [{ personId: anchor, relation: "biological" }] }];
       } else if (sug.relation === "spouse") {
         unions = [...unions, { id: uid(), partners: [anchor, p.id], status: "married",
           marriageDate: "", endDate: "", children: [] }];
@@ -568,9 +584,12 @@ export default function TreeView({ user }) {
               ? { ...u, children: [...u.children, { personId: p.id, relation: "biological" }] } : u)
           : [...unions, { id: uid(), partners: [anchor], status: "partner", marriageDate: "",
               endDate: "", children: [{ personId: p.id, relation: "biological" }] }];
-      } else if (sug.relation === "sibling" && parentUnion) {
-        unions = unions.map((u) => u.id === parentUnion.id
+      } else if (sug.relation === "sibling") {
+        if (!pu) return t;   // vanished under us — leave the tree untouched
+        unions = unions.map((u) => u.id === pu.id
           ? { ...u, children: [...u.children, { personId: p.id, relation: "biological" }] } : u);
+      } else {
+        return t;            // unknown relation — better nothing than an orphan
       }
       return { ...t, people, unions };
     });

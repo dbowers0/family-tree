@@ -10,17 +10,32 @@ const FIELD_LABEL = {
   deathDate: "date of death", burialPlace: "resting place", occupation: "occupation",
 };
 
+/* When a scan comes back thin, the useful question is "why?" — and until now
+   there was no way to tell a tree with no matches from one where every match
+   was filtered out. These lines report what the matcher discarded. */
+function buildNotes(st, hidden) {
+  const n = [];
+  const s = (x) => (x === 1 ? "" : "s");
+  if (st.uncorroborated) n.push(`${st.uncorroborated} name match${st.uncorroborated === 1 ? "" : "es"} had no relative in common, so they weren't shown — a shared name on its own isn't evidence.`);
+  if (st.alreadyMine) n.push(`${st.alreadyMine} relative${s(st.alreadyMine)} looked like someone already in your tree.`);
+  if (st.siblingNoParents) n.push(`Siblings were skipped for ${st.siblingNoParents} person${st.siblingNoParents === 1 ? "" : "s"} whose parents aren't in your tree yet — siblings attach through shared parents, so add a parent and scan again.`);
+  if (st.parentSlotsFull) n.push(`Parents were skipped for ${st.parentSlotsFull} person${st.parentSlotsFull === 1 ? "" : "s"} who already has two.`);
+  if (hidden) n.push(`${hidden} suggestion${s(hidden)} you already accepted or dismissed ${hidden === 1 ? "was" : "were"} left out.`);
+  return n;
+}
+
 export default function SuggestionsModal({ tree, onClose, onApply }) {
   const [phase, setPhase] = useState("idle");     // idle | scanning | done
   const [status, setStatus] = useState("");
   const [items, setItems] = useState([]);
+  const [notes, setNotes] = useState([]);
   const [err, setErr] = useState("");
   const [busyKey, setBusyKey] = useState(null);
 
   const keyOf = (s) => `${s.anchorId}:${s.sourceTreeId}:${s.subjectPersonId}:${s.kind}`;
 
   const scan = async () => {
-    setPhase("scanning"); setErr(""); setItems([]);
+    setPhase("scanning"); setErr(""); setItems([]); setNotes([]);
     try {
       // 1) what surnames + years does my tree contain?
       const probes = [];
@@ -40,8 +55,7 @@ export default function SuggestionsModal({ tree, onClose, onApply }) {
       }
 
       setStatus("Looking for public trees with overlapping names…");
-      const candidates = (await api.findCandidateTrees(probes, 5))
-        .filter((c) => c.tree_id !== tree.id);
+      const candidates = await api.findCandidateTrees(probes, 5, tree.id);
 
       if (!candidates.length) {
         setStatus("No public trees share surnames with this one yet.");
@@ -56,13 +70,15 @@ export default function SuggestionsModal({ tree, onClose, onApply }) {
       );
 
       const found = [];
+      let hidden = 0;
+      const st = {};
       for (const c of candidates) {
         setStatus(`Comparing against "${c.tree_name}"…`);
         try {
           const row = await api.getTree(c.tree_id);
           const theirs = { people: row.data?.people ?? {}, unions: row.data?.unions ?? [] };
-          for (const s of findSuggestions(tree, theirs, { treeId: c.tree_id, treeName: c.tree_name })) {
-            if (!decided.has(keyOf(s))) found.push(s);
+          for (const s of findSuggestions(tree, theirs, { treeId: c.tree_id, treeName: c.tree_name }, st)) {
+            if (decided.has(keyOf(s))) hidden++; else found.push(s);
           }
         } catch { /* a tree may have gone private mid-scan — skip it */ }
       }
@@ -71,9 +87,10 @@ export default function SuggestionsModal({ tree, onClose, onApply }) {
       // now that every candidate tree's results are in one pile
       const deduped = dedupeSuggestions(found);
       setItems(deduped);
+      setNotes(buildNotes(st, hidden));
       setStatus(deduped.length
         ? `${deduped.length} suggestion${deduped.length === 1 ? "" : "s"} from ${candidates.length} public tree${candidates.length === 1 ? "" : "s"}.`
-        : "No confident matches found. Suggestions only appear when a relative corroborates the match, so this is normal for smaller trees.");
+        : `Nothing new to suggest from ${candidates.length} public tree${candidates.length === 1 ? "" : "s"}.`);
       setPhase("done");
     } catch (e) {
       setErr(e.message); setPhase("done");
@@ -194,9 +211,16 @@ export default function SuggestionsModal({ tree, onClose, onApply }) {
                 </div>
               ))}
 
-              {items.length > 0 && (
-                <button onClick={scan} className="text-xs text-blue-600 hover:underline mt-1">Scan again</button>
+              {notes.length > 0 && (
+                <div className="mt-1 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2.5">
+                  <p className="text-xs font-medium text-gray-600 mb-1">What was filtered out</p>
+                  <ul className="text-xs text-gray-500 space-y-1 list-disc pl-4 leading-relaxed">
+                    {notes.map((n, i) => <li key={i}>{n}</li>)}
+                  </ul>
+                </div>
               )}
+
+              <button onClick={scan} className="text-xs text-blue-600 hover:underline mt-2">Scan again</button>
             </>
           )}
         </div>
