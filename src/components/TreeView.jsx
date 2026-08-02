@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, Download, Upload, ChevronLeft, Users,
-  Maximize2, ChevronDown, ChevronUp, Share2, Eye, Search, X, Network, Focus, History, GitCompareArrows,
+  Maximize2, ChevronDown, ChevronUp, Settings as SettingsIcon, Eye, Search, X, Network, Focus, History, GitCompareArrows,
 } from "lucide-react";
 import * as api from "../lib/api";
 import { supabase } from "../lib/supabase";
@@ -13,7 +13,6 @@ import { findRelationship } from "../lib/relationship";
 import { uid, newPerson, fullName, lifespan, countDescendants, blankPersonForm } from "../lib/model";
 import { Avatar, ringColor, Modal, PersonModalForm, AddChildForm, AddParentsForm, PersonChipButton } from "./ui";
 import PersonPage from "./PersonPage";
-import ShareModal from "./ShareModal";
 import HistoryModal from "./HistoryModal";
 
 /* One row in the mobile actions sheet: icon, name, and a one-line description
@@ -50,7 +49,6 @@ export default function TreeView({ user }) {
   const viewRef = useRef(view);
   useEffect(() => { viewRef.current = view; });
   const [modal, setModal] = useState(null);
-  const [showShare, setShowShare] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [relMode, setRelMode] = useState(false);
   const [relPick, setRelPick] = useState([]); // up to two person ids
@@ -702,7 +700,7 @@ export default function TreeView({ user }) {
           </>
         )}
         {role === "owner" && (
-          <button onClick={() => setShowShare(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700"><Share2 size={14} /><span className="hidden sm:inline"> Share</span></button>
+          <button onClick={() => navigate(`/tree/${id}/settings`)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700"><SettingsIcon size={14} /><span className="hidden sm:inline"> Settings</span></button>
         )}
         {canEdit && (
           <>
@@ -948,9 +946,9 @@ export default function TreeView({ user }) {
 
             <SheetHeading>Manage</SheetHeading>
             {role === "owner" && (
-              <SheetRow icon={Share2} label="Share this tree"
-                desc="Invite family by email, as viewers or editors"
-                onClick={() => { setShowShare(true); setShowMenu(false); }} />
+              <SheetRow icon={SettingsIcon} label="Tree settings"
+                desc="Invite family, rename, make public or private, delete"
+                onClick={() => { setShowMenu(false); navigate(`/tree/${id}/settings`); }} />
             )}
             {isMember && (
               <SheetRow icon={History} label="Change history"
@@ -979,15 +977,6 @@ export default function TreeView({ user }) {
       )}
 
       {/* Modals */}
-      {showShare && (
-        <ShareModal
-          treeId={tree.id}
-          user={user}
-          visibility={tree.visibility}
-          onVisibilityChange={(v) => setTree((t) => (t ? { ...t, visibility: v } : t))}
-          onClose={() => setShowShare(false)}
-        />
-      )}
       {showHistory && (
         <HistoryModal
           treeId={tree.id}

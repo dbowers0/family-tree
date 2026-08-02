@@ -6,6 +6,7 @@ import Home from "./components/Home";
 import TreeView from "./components/TreeView";
 import ResetPassword from "./components/ResetPassword";
 import Settings from "./components/Settings";
+import TreeSettings from "./components/TreeSettings";
 
 export default function App() {
   const [session, setSession] = useState(undefined); // undefined = loading
@@ -31,6 +32,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home user={session.user} />} />
         <Route path="/tree/:id" element={<TreeView user={session.user} />} />
+        <Route path="/tree/:id/settings" element={<TreeSettings user={session.user} />} />
         <Route path="/settings" element={<Settings user={session.user} />} />
       </Routes>
     </BrowserRouter>
