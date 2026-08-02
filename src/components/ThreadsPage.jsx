@@ -231,7 +231,7 @@ export default function ThreadsPage({ user }) {
               </div>
             ) : (
               <button onClick={() => setComposing(true)}
-                className="w-full flex items-center gap-2 bg-white rounded-xl border border-gray-200 hover:border-gray-300 p-4 mb-4 text-sm text-gray-500">
+                className="w-full flex items-center gap-2 bg-white rounded-xl border border-gray-200 hover:border-gray-300 hover:bg-gray-50 p-4 mb-4 text-sm text-gray-500">
                 <Plus size={16} /> Start a new thread
               </button>
             )}
@@ -247,7 +247,7 @@ export default function ThreadsPage({ user }) {
             ) : (
               threads.map((t) => (
                 <button key={t.id} onClick={() => setSearchParams({ t: t.id })}
-                  className="w-full text-left bg-white rounded-xl border border-gray-200 hover:border-gray-300 p-4 mb-2">
+                  className="w-full text-left bg-white rounded-xl border border-gray-200 hover:border-gray-300 hover:bg-gray-50 p-4 mb-2">
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="text-sm font-medium text-gray-800 truncate">{t.title}</span>
                     <span className="text-xs text-gray-400 flex-shrink-0">{when(t.last_post_at)}</span>
