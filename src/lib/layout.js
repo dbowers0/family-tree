@@ -57,10 +57,18 @@ export const buildLayout = (data, collapsedSet) => {
   const buildStruct = (pid) => {
     placed.add(pid);
     const spouses = []; // {id, unionId, partner}
+    /* Only absorb a spouse who has no parents of their own here. Someone who
+       married in has nowhere else to be, so they belong beside their partner.
+       But a spouse whose own parents are in the tree has to be drawn under
+       them — absorbing them means the branch that gets there first wins, and
+       the loser's parent and sibling links disappear from the chart entirely
+       while still existing in the data. Two families both documented is
+       exactly the case where you least want a relationship to vanish, so the
+       couple is split and the marriage is drawn as a connector instead. */
     const collect = (cur) => {
       unionsOf(cur).forEach((u) => {
         const sp = u.partners.find((q) => q && q !== cur);
-        if (sp && !placed.has(sp)) {
+        if (sp && !placed.has(sp) && !childUnion[sp]) {
           placed.add(sp);
           spouses.push({ id: sp, unionId: u.id, partner: cur });
           collect(sp); // pull the spouse's other spouses into this unit too
@@ -169,6 +177,7 @@ export const buildLayout = (data, collapsedSet) => {
 
   const nodes = [], links = [], marriages = [];
   const connectedUnions = new Set(); // unions that already have a visible connector
+  const drawnChild = new Set();      // `${unionId}:${childId}` pairs with a drawn rail
   let maxX = 0, maxY = 0;
 
   const place = (s, originX, depth) => {
@@ -222,6 +231,7 @@ export const buildLayout = (data, collapsedSet) => {
       kidCenters.forEach((kc, ki) => {
         links.push({ pts: [[kc, busY], [kc, busY + 22]], relation: b.union.children.find((c) => c.personId === b.kids[ki].pid)?.relation });
         links.push({ pts: [[Math.min(dropX, kc), busY], [Math.max(dropX, kc), busY]] });
+        drawnChild.add(`${b.union.id}:${b.kids[ki].pid}`);
       });
     });
   };
@@ -249,6 +259,46 @@ export const buildLayout = (data, collapsedSet) => {
     links.push({ pts: [[ax, a.y], [ax, topY], [bx, topY], [bx, b.y]], union: u, arc: true });
     marriages.push({ x1: (ax + bx) / 2, x2: (ax + bx) / 2, y: topY, union: u });
     connectedUnions.add(u.id);
+  });
+
+  /* Final pass 2: parent → child links the layout couldn't draw in place.
+     Every person is drawn exactly once, so a couple belongs to whichever
+     branch reaches them first. Give a married-in spouse their own parents and
+     that spouse is already placed by the time their parents are walked — the
+     children list comes back empty and the relationship silently disappears
+     from the chart while still existing in the data. A drawn line that travels
+     a long way is much better than a missing one, so route it explicitly and
+     mark it so the renderer can show it as a cross-link. */
+  let lane = 0;
+  unions.forEach((u) => {
+    const parentNodes = u.partners.map((q) => nodeMap[q]).filter(Boolean);
+    if (!parentNodes.length) return;
+
+    u.children.forEach((c) => {
+      if (drawnChild.has(`${u.id}:${c.personId}`)) return;
+      const kid = nodeMap[c.personId];
+      if (!kid) return;                       // inside a collapsed branch
+
+      const px = parentNodes.reduce((sum, n) => sum + n.x + CW / 2, 0) / parentNodes.length;
+      const py = Math.max(...parentNodes.map((n) => n.y));
+      const kx = kid.x + CW / 2;
+
+      // leave from the edge facing the child, and travel in a lane of its own
+      // so several rescued links don't stack on top of each other
+      const goingDown = kid.y >= py;
+      const startY = goingDown ? py + CH : py;
+      const endY   = goingDown ? kid.y : kid.y + CH;
+      const midY   = goingDown
+        ? startY + 26 + (lane % 4) * 9
+        : startY - 26 - (lane % 4) * 9;
+      lane++;
+
+      links.push({
+        pts: [[px, startY], [px, midY], [kx, midY], [kx, endY]],
+        relation: c.relation, union: u, crossLink: true,
+      });
+      connectedUnions.add(u.id);
+    });
   });
 
   return { nodes, links, marriages, w: Math.max(maxX + 60, 600), h: Math.max(maxY + 80, 400) };
