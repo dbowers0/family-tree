@@ -45,26 +45,43 @@ export default function MyProfile({ user }) {
 
   const f = (key) => (e) => setProfile((p) => ({ ...p, [key]: e.target.value }));
 
-  /* Save a single field immediately, for the parts that manage their own
-     storage (scrapbook, documents) and shouldn't wait for the button. */
-  const persist = async (patch) => {
-    try { await api.saveMyProfile(user, patch); }
-    catch (e) { setMsg({ ok: false, text: e.message }); }
-  };
+  /* ---- one save path ----
+     There used to be two: a Save button for the text fields and a silent write
+     for the parts that manage their own storage. Adding an album therefore
+     wrote {gallery} on its own, and because that was the row's first write,
+     every column you had typed but not yet saved was created at its default —
+     your details and photo vanished.
 
-  const save = async () => {
-    setBusy(true); setMsg(null);
-    try {
-      const { user_id, email, ...fields } = profile;
-      await api.saveMyProfile(user, fields);
-      setMsg({ ok: true, text: "Saved — every tree linked to you now shows this." });
-    } catch (e) { setMsg({ ok: false, text: e.message }); }
-    setBusy(false);
-  };
+     Now the whole profile saves itself, always as a complete row. Media
+     changes are already in storage the moment they're picked, so waiting for a
+     button was never right for them; and a form that saves some parts and not
+     others is a trap however the writes are ordered. */
+  const savedRef = useRef(null);   // JSON of the last state written
+
+  useEffect(() => {
+    if (profile === null) return;
+    const body = JSON.stringify(profile);
+    if (savedRef.current === null) { savedRef.current = body; return; }  // just loaded
+    if (savedRef.current === body) return;
+
+    const t = setTimeout(async () => {
+      setBusy(true);
+      try {
+        const { user_id, email, ...fields } = profile;
+        await api.saveMyProfile(user, fields);
+        savedRef.current = body;
+        setMsg({ ok: true, text: "Saved — every tree linked to you shows this." });
+        setTimeout(() => setMsg((m) => (m?.ok ? null : m)), 2500);
+      } catch (e) { setMsg({ ok: false, text: e.message }); }
+      setBusy(false);
+    }, 700);
+    return () => clearTimeout(t);
+  }, [profile, user]);
 
   /* Uploaded immediately rather than staged: the photo is a file in storage,
      and holding a blob across a form that might never be submitted is worse
-     than an orphaned upload. Save still records the URL. */
+     than an orphaned upload. Dropping the URL into state is enough — the
+     autosave above picks it up with everything else. */
   const onPhoto = async (e) => {
     const file = e.target.files[0]; e.target.value = "";
     if (!file) return;
@@ -148,12 +165,9 @@ export default function MyProfile({ user }) {
               </p>
             </Card>
 
-            {/* Media saves as it changes rather than waiting for the button:
-                the files are in storage the moment they're picked, so a list
-                that only persisted on Save could disagree with what's stored. */}
             <Card title="Scrapbook">
               <ProfileScrapbook user={user} albums={profile.gallery ?? []}
-                onChange={(gallery) => { setProfile((p) => ({ ...p, gallery })); persist({ gallery }); }} />
+                onChange={(gallery) => setProfile((p) => ({ ...p, gallery }))} />
             </Card>
 
             {/* The tree derives births, marriages and children from its own
@@ -165,7 +179,7 @@ export default function MyProfile({ user }) {
                           events: profile.events ?? [], gallery: profile.gallery ?? [], records: profile.records ?? [] }}
                 tree={{ people: {}, unions: [] }}
                 canEdit
-                updatePerson={(_pid, patch) => { setProfile((p) => ({ ...p, ...patch })); persist(patch); }}
+                updatePerson={(_pid, patch) => setProfile((p) => ({ ...p, ...patch }))}
                 onSelect={() => {}}
                 onOpenAlbum={() => {}}
               />
@@ -176,10 +190,7 @@ export default function MyProfile({ user }) {
                 person={{ id: user.id, records: profile.records ?? [] }}
                 canEdit
                 onRecordUpload={(_pid, recordId, file) => api.uploadProfileRecord(user, recordId, file)}
-                updatePerson={(_pid, patch) => {
-                  setProfile((p) => ({ ...p, ...patch }));
-                  persist(patch);
-                }}
+                updatePerson={(_pid, patch) => setProfile((p) => ({ ...p, ...patch }))}
               />
               <p className="text-xs text-gray-500 mt-3">
                 Kept once under your account instead of re-uploaded to every tree. Visible only to
@@ -187,15 +198,11 @@ export default function MyProfile({ user }) {
               </p>
             </Card>
 
-            {msg && (
-              <p className={`text-sm mb-3 ${msg.ok
-                ? "text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5"
-                : "text-red-600"}`}>{msg.text}</p>
-            )}
-            <button disabled={busy} onClick={save}
-              className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 mb-8">
-              {busy ? "Saving…" : "Save profile"}
-            </button>
+            <div className="h-6 mb-8 text-sm">
+              {busy ? <span className="text-gray-400">Saving…</span>
+                : msg ? <span className={msg.ok ? "text-emerald-700" : "text-red-600"}>{msg.text}</span>
+                : null}
+            </div>
           </>
         )}
       </div>

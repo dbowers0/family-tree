@@ -176,8 +176,11 @@ export async function deleteTree(id) {
    linked a node to this email show these values; the merge happens
    server-side in get_tree_for_viewer, so there are no copies to drift. */
 
+/* Every column the profile page edits. A field missing here loads as blank
+   and the next save writes that blank back — so this list has to stay in step
+   with the form, not merely with the table. */
 const PROFILE_COLS =
-  "user_id, email, first_name, middle_name, last_name, gender, birth_date, birth_place, occupation, bio, photo, socials, gallery";
+  "user_id, email, first_name, middle_name, last_name, gender, birth_date, birth_place, occupation, bio, photo, socials, gallery, records, events";
 
 export async function getMyProfile(user) {
   const { data, error } = await supabase
