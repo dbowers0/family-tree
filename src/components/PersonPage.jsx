@@ -335,7 +335,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
             {isMember && claim && (
               <p className="text-xs text-gray-500 mt-3 leading-relaxed">
                 {claimedByMe
-                  ? <>These details come from <b>your profile</b> — <a href="/settings" className="text-blue-600 hover:underline">edit them in Settings</a> and every tree you're linked in updates.</>
+                  ? <>These details come from <b>your profile</b> — <a href="/profile" className="text-blue-600 hover:underline">edit them in My profile</a> and every tree you're linked in updates.</>
                   : <>These details are kept by <b>{claim.email}</b> in their own profile, so they're not edited here. Relationships, documents and notes still belong to this tree.</>}
               </p>
             )}

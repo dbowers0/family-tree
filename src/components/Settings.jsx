@@ -1,10 +1,9 @@
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft, KeyRound, Mail, Download, Trash2, LogOut, Camera } from "lucide-react";
+import { ChevronLeft, KeyRound, Mail, Download, Trash2, LogOut } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import * as api from "../lib/api";
-import { downscalePhoto, SOCIAL_PLATFORMS } from "../lib/model";
-import { Avatar, Field, TInput, TSelect, Modal } from "./ui";
+import { Field, TInput, Modal } from "./ui";
 
 const Section = ({ title, children }) => (
   <div className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
@@ -29,47 +28,6 @@ export default function Settings({ user }) {
   const [newEmail, setNewEmail] = useState("");
   const [emMsg, setEmMsg] = useState(null);
   const [emBusy, setEmBusy] = useState(false);
-
-  /* ---- my profile ---- */
-  const BLANK = { first_name: "", middle_name: "", last_name: "", gender: "", birth_date: "",
-    birth_place: "", occupation: "", bio: "", photo: "", socials: {}, gallery: [] };
-  const [profile, setProfile] = useState(null);
-  const [pfMsg, setPfMsg] = useState(null);
-  const [pfBusy, setPfBusy] = useState(false);
-  const [pfPhotoBusy, setPfPhotoBusy] = useState(false);
-  const pfPhotoRef = useRef();
-
-  useEffect(() => {
-    api.getMyProfile(user)
-      .then((row) => setProfile(row ? { ...BLANK, ...row } : { ...BLANK }))
-      .catch(() => setProfile({ ...BLANK }));
-  }, [user]);
-
-  const pf = (key) => (e) => setProfile((p) => ({ ...p, [key]: e.target.value }));
-
-  const saveProfile = async () => {
-    setPfBusy(true); setPfMsg(null);
-    try {
-      const { user_id, email, ...fields } = profile;
-      await api.saveMyProfile(user, fields);
-      setPfMsg({ ok: true, text: "Saved — every tree linked to you now shows this." });
-    } catch (e) { setPfMsg({ ok: false, text: e.message }); }
-    setPfBusy(false);
-  };
-
-  /* Uploaded immediately rather than on save: the photo is a file in storage,
-     and staging it would mean holding a blob across a form that might never
-     be submitted. Save still has to be pressed to record the URL. */
-  const onProfilePhoto = async (e) => {
-    const f = e.target.files[0]; e.target.value = "";
-    if (!f) return;
-    setPfPhotoBusy(true); setPfMsg(null);
-    try {
-      const url = await api.uploadProfilePhoto(user, await downscalePhoto(f));
-      setProfile((p) => ({ ...p, photo: url }));
-    } catch (err) { setPfMsg({ ok: false, text: err.message }); }
-    setPfPhotoBusy(false);
-  };
 
   const [exBusy, setExBusy] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
@@ -150,73 +108,6 @@ export default function Settings({ user }) {
               <LogOut size={14} /> Sign out
             </button>
           </div>
-        </Section>
-
-        {/* One place to keep your own details. Every tree that has linked a
-            node to this email shows them — change the photo once and it
-            changes everywhere, instead of relatives each holding a stale copy. */}
-        <Section title="My profile">
-          <p className="text-xs text-gray-500 mb-3 leading-relaxed">
-            Your details as you'd like them shown. Any family tree that has linked a person to{" "}
-            <b>{user.email}</b> displays these instead of its own copy, so you only maintain them here.
-            Relationships, documents and other people's research notes still belong to each tree.
-          </p>
-
-          {profile === null ? (
-            <p className="text-sm text-gray-400">Loading…</p>
-          ) : (
-            <>
-              <div className="flex items-center gap-4 mb-4">
-                <Avatar p={{ firstName: profile.first_name, lastName: profile.last_name, photo: profile.photo }}
-                  size={72} text="text-xl" />
-                <div>
-                  <button disabled={pfPhotoBusy} onClick={() => pfPhotoRef.current.click()}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700 disabled:opacity-50">
-                    <Camera size={14} /> {pfPhotoBusy ? "Uploading…" : profile.photo ? "Change photo" : "Add photo"}
-                  </button>
-                  {profile.photo && !pfPhotoBusy && (
-                    <button onClick={() => setProfile((p) => ({ ...p, photo: "" }))}
-                      className="block text-xs text-gray-500 hover:text-red-500 mt-1.5">Remove photo</button>
-                  )}
-                  <input ref={pfPhotoRef} type="file" accept="image/*" className="hidden" onChange={onProfilePhoto} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
-                <Field label="First name"><TInput value={profile.first_name} onChange={pf("first_name")} /></Field>
-                <Field label="Middle name"><TInput value={profile.middle_name} onChange={pf("middle_name")} /></Field>
-                <Field label="Last name"><TInput value={profile.last_name} onChange={pf("last_name")} /></Field>
-                <Field label="Gender">
-                  <TSelect value={profile.gender} onChange={pf("gender")}>
-                    <option value="">—</option>
-                    <option value="female">Female</option><option value="male">Male</option><option value="other">Other</option>
-                  </TSelect>
-                </Field>
-                <Field label="Birth date"><TInput type="date" value={profile.birth_date} onChange={pf("birth_date")} /></Field>
-                <Field label="Birthplace"><TInput value={profile.birth_place} onChange={pf("birth_place")} /></Field>
-                <Field label="Occupation"><TInput value={profile.occupation} onChange={pf("occupation")} /></Field>
-              </div>
-              <Field label="About you">
-                <textarea rows={4} value={profile.bio} onChange={pf("bio")}
-                  placeholder="A short blurb — who you are, what you're into…"
-                  className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-              </Field>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
-                {SOCIAL_PLATFORMS.map((s) => (
-                  <Field key={s.key} label={s.label}>
-                    <TInput value={profile.socials?.[s.key] ?? ""} placeholder="@handle or link"
-                      onChange={(e) => setProfile((p) => ({ ...p, socials: { ...(p.socials || {}), [s.key]: e.target.value } }))} />
-                  </Field>
-                ))}
-              </div>
-
-              <Msg msg={pfMsg} />
-              <button disabled={pfBusy} onClick={saveProfile}
-                className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
-                {pfBusy ? "Saving…" : "Save profile"}
-              </button>
-            </>
-          )}
         </Section>
 
         <Section title="Change password">
