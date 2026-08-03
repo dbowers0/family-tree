@@ -914,7 +914,6 @@ export default function TreeView({ user }) {
                       <Avatar p={p} size={52} text="text-lg" className={`ring-2 ring-offset-2 ${ringColor(p.gender)}`} />
                       <div className="mt-1.5 w-full text-sm font-semibold text-gray-800 leading-tight line-clamp-2 break-words">{fullName(p)}</div>
                       {lifespan(p) && <div className="text-xs text-gray-500 mt-0.5">{lifespan(p)}</div>}
-                      {p.occupation && <div className="w-full text-xs text-gray-500 truncate">{p.occupation}</div>}
                       {/* Sits on the card's bottom edge rather than floating in
                           dead space inside it — reads as a control, not a stray mark. */}
                       {hasKids && n.anchor && mode === "tree" && (

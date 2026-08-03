@@ -4,11 +4,11 @@
    plus SVG connector geometry.
 ============================================================= */
 
-// Card height fits the fullest realistic card — a two-line name, dates and an
-// occupation — and content is centred vertically, so a name-only card reads as
-// balanced rather than top-heavy with a void beneath. The collapse control sits
-// on the bottom edge rather than eating height inside every card.
-export const CW = 190, CH = 148, SG = 44, HG = 28, VG = 100, TOP = 30;
+// Card height fits the fullest realistic card — a two-line name and dates —
+// and content is centred vertically, so a name-only card reads as balanced
+// rather than top-heavy with a void beneath. The collapse control sits on the
+// bottom edge rather than eating height inside every card.
+export const CW = 190, CH = 130, SG = 44, HG = 28, VG = 100, TOP = 30;
 
 /* Subset of the tree for "focus" mode: one person plus their parents,
    spouses, and children. Siblings are intentionally left out — clicking a
