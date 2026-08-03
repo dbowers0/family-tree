@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft, Camera } from "lucide-react";
+import { ChevronLeft, Camera, Loader2, CheckCircle2, Clock, AlertTriangle } from "lucide-react";
 import * as api from "../lib/api";
 import { downscalePhoto, SOCIAL_PLATFORMS } from "../lib/model";
 import { Avatar, Field, TInput, TSelect } from "./ui";
@@ -32,7 +32,6 @@ const Card = ({ title, children }) => (
 export default function MyProfile({ user }) {
   const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
-  const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const photoRef = useRef();
@@ -56,7 +55,9 @@ export default function MyProfile({ user }) {
      changes are already in storage the moment they're picked, so waiting for a
      button was never right for them; and a form that saves some parts and not
      others is a trap however the writes are ordered. */
-  const savedRef = useRef(null);   // JSON of the last state written
+  const savedRef = useRef(null);          // JSON of the last state written
+  const [state, setState] = useState("saved");   // saved | dirty | saving | error
+  const [errText, setErrText] = useState("");
 
   useEffect(() => {
     if (profile === null) return;
@@ -64,19 +65,35 @@ export default function MyProfile({ user }) {
     if (savedRef.current === null) { savedRef.current = body; return; }  // just loaded
     if (savedRef.current === body) return;
 
+    setState("dirty");
     const t = setTimeout(async () => {
-      setBusy(true);
+      setState("saving");
       try {
         const { user_id, email, ...fields } = profile;
         await api.saveMyProfile(user, fields);
         savedRef.current = body;
-        setMsg({ ok: true, text: "Saved — every tree linked to you shows this." });
-        setTimeout(() => setMsg((m) => (m?.ok ? null : m)), 2500);
-      } catch (e) { setMsg({ ok: false, text: e.message }); }
-      setBusy(false);
+        setState("saved");
+      } catch (e) { setErrText(e.message); setState("error"); }
     }, 700);
     return () => clearTimeout(t);
   }, [profile, user]);
+
+  /* Leaving mid-save would lose the last edit. The browser's own prompt is the
+     only reliable way to catch a close, and it only fires when something is
+     genuinely outstanding. */
+  useEffect(() => {
+    if (state === "saved") return;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [state]);
+
+  const status = {
+    saved:  { tone: "saved",  text: "All changes saved — every tree linked to you shows this." },
+    dirty:  { tone: "dirty",  text: "Unsaved changes…" },
+    saving: { tone: "saving", text: "Saving…" },
+    error:  { tone: "error",  text: `Couldn't save — ${errText}` },
+  }[state];
 
   /* Uploaded immediately rather than staged: the photo is a file in storage,
      and holding a blob across a form that might never be submitted is worse
@@ -85,11 +102,11 @@ export default function MyProfile({ user }) {
   const onPhoto = async (e) => {
     const file = e.target.files[0]; e.target.value = "";
     if (!file) return;
-    setPhotoBusy(true); setMsg(null);
+    setPhotoBusy(true);
     try {
       const url = await api.uploadProfilePhoto(user, await downscalePhoto(file));
       setProfile((p) => ({ ...p, photo: url }));
-    } catch (err) { setMsg({ ok: false, text: err.message }); }
+    } catch (err) { setErrText(err.message); setState("error"); }
     setPhotoBusy(false);
   };
 
@@ -198,14 +215,32 @@ export default function MyProfile({ user }) {
               </p>
             </Card>
 
-            <div className="h-6 mb-8 text-sm">
-              {busy ? <span className="text-gray-400">Saving…</span>
-                : msg ? <span className={msg.ok ? "text-emerald-700" : "text-red-600"}>{msg.text}</span>
-                : null}
-            </div>
+            <div className="h-16" />   {/* clearance for the pinned status bar */}
           </>
         )}
       </div>
+
+      {/* Pinned to the viewport, not the end of the page. With no Save button
+          the only thing that says "this is stored" is this bar, and it's
+          useless where you can't see it while typing. Unsaved is stated
+          plainly rather than left as the absence of a message. */}
+      {profile !== null && (
+        <div className="fixed inset-x-0 bottom-0 pointer-events-none">
+          <div className="max-w-2xl mx-auto px-6 pb-4">
+            <div className={`pointer-events-auto flex items-center gap-2 rounded-xl border px-3.5 py-2.5 shadow-lg text-sm transition-colors ${
+              status.tone === "error" ? "bg-red-50 border-red-200 text-red-700"
+              : status.tone === "saving" ? "bg-white border-gray-200 text-gray-600"
+              : status.tone === "dirty" ? "bg-amber-50 border-amber-200 text-amber-800"
+              : "bg-emerald-50 border-emerald-200 text-emerald-800"}`}>
+              {status.tone === "saving" ? <Loader2 size={15} className="animate-spin flex-shrink-0" />
+                : status.tone === "error" ? <AlertTriangle size={15} className="flex-shrink-0" />
+                : status.tone === "dirty" ? <Clock size={15} className="flex-shrink-0" />
+                : <CheckCircle2 size={15} className="flex-shrink-0" />}
+              <span className="min-w-0">{status.text}</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
