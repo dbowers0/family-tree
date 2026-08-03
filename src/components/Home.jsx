@@ -1,12 +1,14 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Trash2, Pencil, Copy, Upload, Users, LogOut, Share2, Globe, Search, MapPin, Settings as SettingsIcon, UserCircle } from "lucide-react";
+import { Plus, Trash2, Pencil, Copy, Upload, Users, LogOut, Share2, Globe, Search, MapPin, Settings as SettingsIcon, ArrowRight, Sparkles } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import * as api from "../lib/api";
-import { buildSampleTreeData, emptyTreeData } from "../lib/model";
+import { buildSampleTreeData, emptyTreeData, fullName } from "../lib/model";
+import { Avatar } from "./ui";
 
 export default function Home({ user }) {
   const [trees, setTrees] = useState(null);
+  const [profile, setProfile] = useState(undefined); // undefined = loading, null = none yet
   const [err, setErr] = useState("");
   const [renaming, setRenaming] = useState(null);
   const [name, setName] = useState("");
@@ -24,6 +26,9 @@ export default function Home({ user }) {
 
   const load = () => api.listTrees().then(setTrees).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    api.getMyProfile(user).then((row) => setProfile(row ?? null)).catch(() => setProfile(null));
+  }, [user]);
 
   /* Search people across every public tree (debounced). */
   useEffect(() => {
@@ -114,12 +119,6 @@ export default function Home({ user }) {
             <button onClick={() => createTree(emptyTreeData(), "New Family Tree")} className="flex items-center gap-1.5 px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700">
               <Plus size={15} /> New tree
             </button>
-            {/* Your own profile is content, not a preference — it gets its own
-                door rather than living behind the gear icon. */}
-            <button onClick={() => navigate("/profile")}
-              className="flex items-center gap-1.5 px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">
-              <UserCircle size={15} /> My profile
-            </button>
             <button aria-label="Settings" title="Settings" onClick={() => navigate("/settings")} className="p-2 text-gray-400 hover:text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
               <SettingsIcon size={15} />
             </button>
@@ -128,6 +127,48 @@ export default function Home({ user }) {
             </button>
           </div>
         </div>
+
+        {/* You, at the top of your own page. The profile isn't tied to any one
+            tree — it's the account-level thing every tree draws from — so it
+            belongs here rather than behind a gear icon. Two shapes: a prompt
+            while it's empty, a quiet identity card once it isn't. */}
+        {profile !== undefined && (
+          profile === null || !(profile.first_name || profile.last_name) ? (
+            <button onClick={() => navigate("/profile")}
+              className="w-full text-left mb-6 rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 p-5 hover:from-blue-100 hover:to-indigo-100 transition-colors group">
+              <div className="flex items-center gap-4">
+                <span className="w-12 h-12 rounded-full bg-white/80 border border-blue-200 flex items-center justify-center text-blue-600 flex-shrink-0">
+                  <Sparkles size={20} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-gray-800">Set up your profile</div>
+                  <div className="text-xs text-gray-600 mt-0.5 leading-relaxed">
+                    Add your details once and every tree you're part of shows them — no more relatives
+                    keeping their own outdated copy of you.
+                  </div>
+                </div>
+                <ArrowRight size={18} className="text-blue-500 flex-shrink-0 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </button>
+          ) : (
+            <div className="mb-6 rounded-2xl border border-gray-200 bg-white p-5 flex items-center gap-4">
+              <Avatar p={{ firstName: profile.first_name, lastName: profile.last_name, photo: profile.photo }}
+                size={52} text="text-lg" />
+              <div className="min-w-0 flex-1">
+                <div className="text-base font-semibold text-gray-800 truncate">
+                  {fullName({ firstName: profile.first_name, lastName: profile.last_name })}
+                </div>
+                <div className="text-xs text-gray-500 truncate mt-0.5">
+                  {[profile.occupation, user.email].filter(Boolean).join(" · ")}
+                </div>
+              </div>
+              <button onClick={() => navigate("/profile")}
+                className="flex items-center gap-1.5 px-3 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700 flex-shrink-0">
+                <Pencil size={14} /> Edit profile
+              </button>
+            </div>
+          )
+        )}
 
         {err && <p className="text-sm text-red-600 mb-4">{err}</p>}
 
