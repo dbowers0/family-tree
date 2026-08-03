@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
-import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X, Instagram, Facebook } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X, Instagram, Facebook, UserCheck } from "lucide-react";
+import * as api from "../lib/api";
 import { uid, fullName, formalName, lifespan, yr, relBadge, statusLabel, downscalePhoto, MAX_SCRAPBOOK_PHOTOS, MAX_RECORDS, SOCIAL_PLATFORMS, socialUrl } from "../lib/model";
 import RecordsSection from "./RecordsSection";
 import TimelineSection from "./TimelineSection";
@@ -26,7 +27,7 @@ const Section = ({ title, right, children }) => (
   </div>
 );
 
-export default function PersonPage({ person, tree, canEdit, onBack, onSelect, updatePerson, updateUnion, openModal, onPhotoUpload, onGalleryUpload, onRecordUpload, isMember = true }) {
+export default function PersonPage({ person, tree, canEdit, onBack, onSelect, updatePerson, updateUnion, openModal, onPhotoUpload, onGalleryUpload, onRecordUpload, isMember = true, isOwner = false, user = null, claims = [], onClaimChange }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(person);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -72,6 +73,41 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
     : [];
   const childCount = myUnions.reduce((n, u) => n + u.children.length, 0);
   const spouseCount = myUnions.filter((u) => u.partners.length === 2).length;
+
+  /* ---- who this node is ----
+     A label, not a mechanism: nothing syncs from it yet. Members can see the
+     links (knowing which relatives have accounts is the point); only the
+     owner sets them. The email lives in its own members-only table, never in
+     the tree data that a public tree exposes. */
+  const claim = claims.find((c) => c.person_id === person.id) ?? null;
+  const claimedByMe = claim && user && claim.email === (user.email || "").toLowerCase();
+  const takenElsewhere = (email) =>
+    claims.find((c) => c.person_id !== person.id && c.email === email.trim().toLowerCase());
+  const [claimInput, setClaimInput] = useState("");
+  const [claimErr, setClaimErr] = useState("");
+  const [claimBusy, setClaimBusy] = useState(false);
+
+  const saveClaim = async (email) => {
+    const e = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { setClaimErr("That doesn't look like an email address."); return; }
+    const clash = takenElsewhere(e);
+    if (clash) {
+      const other = tree.people[clash.person_id];
+      setClaimErr(`${e} is already linked to ${other ? fullName(other) : "another person"} in this tree.`);
+      return;
+    }
+    setClaimBusy(true); setClaimErr("");
+    try { await api.setClaim(tree.id, person.id, e); setClaimInput(""); await onClaimChange?.(); }
+    catch (err) { setClaimErr(err.message); }
+    setClaimBusy(false);
+  };
+
+  const clearClaim = async () => {
+    setClaimBusy(true); setClaimErr("");
+    try { await api.removeClaim(tree.id, person.id); await onClaimChange?.(); }
+    catch (err) { setClaimErr(err.message); }
+    setClaimBusy(false);
+  };
 
   /* ---- moving between parent couples ----
      Attaching a child to the wrong couple is an easy mistake (a remarried
@@ -247,7 +283,16 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold text-gray-800">{formalName(person)}</h2>
+                <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2 flex-wrap">
+                  {formalName(person)}
+                  {isMember && claim && (
+                    <span title={`Linked to ${claim.email}`}
+                      className={`inline-flex items-center gap-1 text-[11px] font-medium rounded-full px-2 py-0.5 ${
+                        claimedByMe ? "bg-blue-50 text-blue-700" : "bg-gray-100 text-gray-600"}`}>
+                      <UserCheck size={11} /> {claimedByMe ? "This is you" : claim.email.split("@")[0]}
+                    </span>
+                  )}
+                </h2>
                 <div className="text-sm text-gray-500 mt-0.5">
                   {[lifespan(person), person.occupation, person.deathDate ? "Deceased" : ""].filter(Boolean).join(" · ")}
                 </div>
@@ -511,6 +556,47 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
             </div>
           )}
         </Section>
+
+        {/* Linked account — owner assigns, members can see */}
+        {isOwner && (
+          <Section title="Linked account">
+            <p className="text-xs text-gray-500 -mt-1 mb-3 leading-relaxed">
+              Record which real person this is. It's a label for now — nothing syncs from their
+              profile yet. Only people you've shared this tree with can see it, never visitors
+              to a public tree.
+            </p>
+            {claim ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="flex items-center gap-1.5 text-sm bg-gray-100 text-gray-700 rounded-lg px-2.5 py-1.5">
+                  <UserCheck size={14} /> {claim.email}{claimedByMe ? " (you)" : ""}
+                </span>
+                <button disabled={claimBusy} onClick={clearClaim}
+                  className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-600 disabled:opacity-50">
+                  Unlink
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex-1 min-w-48">
+                  <TInput type="email" value={claimInput} placeholder="their@email.com"
+                    aria-label="Email to link"
+                    onChange={(e) => { setClaimInput(e.target.value); setClaimErr(""); }} />
+                </div>
+                <button disabled={claimBusy || !claimInput.trim()} onClick={() => saveClaim(claimInput)}
+                  className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
+                  Link
+                </button>
+                {user?.email && !claims.some((c) => c.email === user.email.toLowerCase()) && (
+                  <button disabled={claimBusy} onClick={() => saveClaim(user.email)}
+                    className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700 disabled:opacity-50">
+                    This is me
+                  </button>
+                )}
+              </div>
+            )}
+            {claimErr && <p className="text-xs text-red-600 mt-2">{claimErr}</p>}
+          </Section>
+        )}
 
         {/* Actions */}
         {canEdit && (

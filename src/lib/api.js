@@ -171,6 +171,36 @@ export async function deleteTree(id) {
   if (error) throw error;
 }
 
+/* ---------- Person claims ----------
+   Who a node actually is. Members can see the links; only the owner sets
+   them. Emails live here rather than in the tree blob precisely so a public
+   tree can never expose them. */
+
+export async function listClaims(treeId) {
+  const { data, error } = await supabase
+    .from("person_claims")
+    .select("person_id, email, created_at")
+    .eq("tree_id", treeId);
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function setClaim(treeId, personId, email) {
+  const { error } = await supabase.from("person_claims").upsert({
+    tree_id: treeId,
+    person_id: personId,
+    email: email.trim().toLowerCase(),
+    assigned_by: (await supabase.auth.getUser()).data.user?.id ?? null,
+  });
+  if (error) throw error;
+}
+
+export async function removeClaim(treeId, personId) {
+  const { error } = await supabase
+    .from("person_claims").delete().eq("tree_id", treeId).eq("person_id", personId);
+  if (error) throw error;
+}
+
 /* ---------- Family threads ----------
    Members only — viewer is enough, public visitors get nothing. Enforced by
    RLS; the UI hiding the entry point is a courtesy, not the security. */

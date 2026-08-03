@@ -84,6 +84,7 @@ export default function TreeView({ user }) {
   const [centerId, setCenterId] = useState(null);
   const [animating, setAnimating] = useState(false);
   const [undoState, setUndoState] = useState(null); // {name, people, unions}
+  const [claims, setClaims] = useState([]);         // [{person_id, email}] — members only
   const dragRef = useRef(null);
   const canvasRef = useRef(null);
   const searchInputRef = useRef(null);
@@ -125,6 +126,11 @@ export default function TreeView({ user }) {
       }
     })();
   }, [id, user]);
+
+  /* Claims are members-only, so this simply returns nothing for a public
+     visitor rather than needing a guard. */
+  const refreshClaims = () => api.listClaims(id).then(setClaims).catch(() => setClaims([]));
+  useEffect(() => { if (isMember) refreshClaims(); else setClaims([]); }, [id, isMember]);
 
   /* ---------- collaborative save ----------
      Sends only what changed since the server last confirmed our state. The
@@ -825,6 +831,10 @@ export default function TreeView({ user }) {
             onGalleryUpload={handleGalleryUpload}
             onRecordUpload={handleRecordUpload}
             isMember={isMember}
+            isOwner={role === "owner"}
+            user={user}
+            claims={claims}
+            onClaimChange={refreshClaims}
           />
         ) : (
           <div ref={canvasRef} style={{ touchAction: "none" }} className="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing select-none"
