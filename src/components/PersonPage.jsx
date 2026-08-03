@@ -102,7 +102,15 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
     }
     setClaimBusy(true); setClaimErr("");
     try { await api.setClaim(tree.id, person.id, e); setClaimInput(""); await onClaimChange?.(); }
-    catch (err) { setClaimErr(err.message); }
+    catch (err) {
+      /* RLS refusals arrive as a raw Postgres message. Say what was refused
+         and what to do about it, rather than showing the constraint. */
+      setClaimErr(/row-level security|violates/i.test(err.message)
+        ? (isOwner
+            ? "The database refused that link. The tree's claim rules may not be installed yet — run add-claims.sql and add-self-claim.sql."
+            : "You can only link a person to your own email address, and only on a tree you can edit.")
+        : err.message);
+    }
     setClaimBusy(false);
   };
 
