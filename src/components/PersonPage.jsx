@@ -519,37 +519,48 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
         </Section>
 
         {/* Linked account — owner assigns, members can see */}
-        {isOwner && (
+        {/* The owner may link any node to anyone. Everyone else may only say
+            "this is me" — self-assertion rather than a claim about a third
+            party — and unlink themselves again. RLS enforces both. */}
+        {isMember && (isOwner || !claim || claimedByMe) && (
           <Section title="Linked account">
             <p className="text-xs text-gray-500 -mt-1 mb-3 leading-relaxed">
-              Record which real person this is. It's a label for now — nothing syncs from their
-              profile yet. Only people you've shared this tree with can see it, never visitors
-              to a public tree.
+              {isOwner
+                ? "Record which real person this is. Their own profile then supplies the details, photo and scrapbook here. Only people you've shared this tree with can see the link — never visitors to a public tree."
+                : "Linking yourself makes your own profile supply your details, photo and scrapbook in this tree — so you keep them up to date in one place."}
             </p>
             {claim ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="flex items-center gap-1.5 text-sm bg-gray-100 text-gray-700 rounded-lg px-2.5 py-1.5">
                   <UserCheck size={14} /> {claim.email}{claimedByMe ? " (you)" : ""}
                 </span>
-                <button disabled={claimBusy} onClick={clearClaim}
-                  className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-600 disabled:opacity-50">
-                  Unlink
-                </button>
+                {(isOwner || claimedByMe) && (
+                  <button disabled={claimBusy} onClick={clearClaim}
+                    className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-600 disabled:opacity-50">
+                    Unlink
+                  </button>
+                )}
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex-1 min-w-48">
-                  <TInput type="email" value={claimInput} placeholder="their@email.com"
-                    aria-label="Email to link"
-                    onChange={(e) => { setClaimInput(e.target.value); setClaimErr(""); }} />
-                </div>
-                <button disabled={claimBusy || !claimInput.trim()} onClick={() => saveClaim(claimInput)}
-                  className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
-                  Link
-                </button>
+                {isOwner && (
+                  <>
+                    <div className="flex-1 min-w-48">
+                      <TInput type="email" value={claimInput} placeholder="their@email.com"
+                        aria-label="Email to link"
+                        onChange={(e) => { setClaimInput(e.target.value); setClaimErr(""); }} />
+                    </div>
+                    <button disabled={claimBusy || !claimInput.trim()} onClick={() => saveClaim(claimInput)}
+                      className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
+                      Link
+                    </button>
+                  </>
+                )}
                 {user?.email && !claims.some((c) => c.email === user.email.toLowerCase()) && (
                   <button disabled={claimBusy} onClick={() => saveClaim(user.email)}
-                    className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700 disabled:opacity-50">
+                    className={isOwner
+                      ? "px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700 disabled:opacity-50"
+                      : "px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"}>
                     This is me
                   </button>
                 )}
