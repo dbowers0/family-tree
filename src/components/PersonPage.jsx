@@ -5,6 +5,7 @@ import * as api from "../lib/api";
 import { uid, fullName, formalName, lifespan, yr, relBadge, statusLabel, downscalePhoto, MAX_SCRAPBOOK_PHOTOS, MAX_RECORDS, SOCIAL_PLATFORMS, socialUrl } from "../lib/model";
 import RecordsSection from "./RecordsSection";
 import TimelineSection from "./TimelineSection";
+import AlbumComments from "./AlbumComments";
 
 const SOCIAL_ICONS = { instagram: Instagram, facebook: Facebook };
 import { Avatar, Field, TInput, TSelect, PersonChipButton } from "./ui";
@@ -673,7 +674,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
             <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-full overflow-y-auto p-4" onMouseDown={(e) => e.stopPropagation()}>
               <div className="flex items-start justify-between gap-3 mb-3 px-1">
                 <div className="min-w-0 flex-1">
-                  {canEdit ? (
+                  {canEditPersonal ? (
                     <input key={viewerAlbum.id} defaultValue={viewerAlbum.title} placeholder="Album title…"
                       onBlur={(e) => e.target.value !== viewerAlbum.title && updateAlbum(viewerAlbum.id, { title: e.target.value })}
                       className="w-full font-semibold text-gray-800 bg-transparent border border-transparent hover:border-gray-300 focus:border-blue-400 rounded px-1 py-0.5 focus:outline-none" />
@@ -707,7 +708,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
                 </div>
               )}
 
-              {canEdit && (
+              {canEditPersonal && (
                 <div className="flex flex-wrap items-center gap-2 mt-3">
                   <input ref={addToAlbumRef} type="file" accept="image/*" multiple className="hidden" onChange={onAddToAlbum} />
                   <button onClick={() => addToAlbumRef.current.click()} disabled={memBusy}
@@ -723,6 +724,19 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
                     Delete album
                   </button>
                 </div>
+              )}
+
+              {/* Comments belong to this tree, so a profile-owned album shown in
+                  several trees keeps each family's remarks among that family.
+                  Members only — the same people who can see the scrapbook. */}
+              {isMember && (
+                <AlbumComments
+                  treeId={tree.id}
+                  personId={person.id}
+                  albumId={viewerAlbum.id}
+                  user={user}
+                  isOwner={isOwner}
+                />
               )}
             </div>
           </div>

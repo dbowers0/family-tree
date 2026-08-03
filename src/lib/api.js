@@ -270,6 +270,34 @@ export async function removeClaim(treeId, personId) {
   if (error) throw error;
 }
 
+/* ---------- Album comments ----------
+   Scoped to a tree, so a profile-owned album shown in several trees keeps a
+   separate conversation in each. See add-album-comments.sql for why. */
+
+export async function listAlbumComments(treeId, personId, albumId) {
+  const { data, error } = await supabase
+    .from("album_comments")
+    .select("id, body, author_id, author_email, created_at")
+    .eq("tree_id", treeId).eq("person_id", personId).eq("album_id", albumId)
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function addAlbumComment(treeId, personId, albumId, body, user) {
+  const { data, error } = await supabase.from("album_comments").insert({
+    tree_id: treeId, person_id: personId, album_id: albumId, body,
+    author_id: user.id, author_email: user.email,
+  }).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteAlbumComment(id) {
+  const { error } = await supabase.from("album_comments").delete().eq("id", id);
+  if (error) throw error;
+}
+
 /* ---------- Family threads ----------
    Members only — viewer is enough, public visitors get nothing. Enforced by
    RLS; the UI hiding the entry point is a courtesy, not the security. */
