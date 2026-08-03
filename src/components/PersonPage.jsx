@@ -408,12 +408,22 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           </>
         )}
 
-        {/* Timeline — members only; a life story is more than public trees need. */}
+        {/* Timeline — members only; a life story is more than public trees need.
+            Hand-added moments belong to the linked person's profile, so the
+            controls go with them; the tree still contributes the births,
+            marriages and children it works out from its own relationships. */}
         {isMember && <Section title="Timeline">
+          {claim && (
+            <p className="text-xs text-gray-500 -mt-1 mb-3">
+              {claimedByMe
+                ? "Your own moments are kept in your profile — the dates below come from this tree's relationships."
+                : `Moments are added by ${claim.email.split("@")[0]} in their profile. This tree still supplies the births, marriages and children.`}
+            </p>
+          )}
           <TimelineSection
             person={person}
             tree={tree}
-            canEdit={canEdit}
+            canEdit={canEditPersonal}
             updatePerson={updatePerson}
             onSelect={onSelect}
             onOpenAlbum={(albumId) => setViewer({ albumId, index: 0 })}
@@ -478,9 +488,16 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
             <span className="text-xs text-gray-500">{(person.records ?? []).length}/{MAX_RECORDS}</span>
           )}
         >
+          {claim && (
+            <p className="text-xs text-gray-500 -mt-1 mb-3">
+              {claimedByMe
+                ? "Kept in your profile, so the same documents appear in every tree you're linked in."
+                : `Kept by ${claim.email.split("@")[0]} in their profile, so they appear in every tree they're linked in.`}
+            </p>
+          )}
           <RecordsSection
             person={person}
-            canEdit={canEdit}
+            canEdit={canEditPersonal}
             onRecordUpload={onRecordUpload}
             updatePerson={updatePerson}
           />
