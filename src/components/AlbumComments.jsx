@@ -80,10 +80,13 @@ export default function AlbumComments({ treeId, personId, albumId, user, isOwner
                 </div>
                 <p className="text-sm text-gray-800 whitespace-pre-wrap break-words">{c.body}</p>
               </div>
+              {/* Visible on touch, where there is no hover to reveal it. On a
+                  pointer device it stays quiet until the comment is hovered. */}
               {(isOwner || c.author_id === user.id) && (
-                <button aria-label="Delete comment" onClick={() => remove(c)}
-                  className="p-1 text-gray-300 hover:text-red-600 opacity-0 group-hover:opacity-100 focus:opacity-100 flex-shrink-0">
-                  <Trash2 size={13} />
+                <button aria-label="Delete comment" title="Delete comment" onClick={() => remove(c)}
+                  className="p-1.5 -m-0.5 text-gray-400 hover:text-red-600 flex-shrink-0
+                             opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 transition-opacity">
+                  <Trash2 size={14} />
                 </button>
               )}
             </div>
