@@ -166,9 +166,16 @@ export async function restoreRevision(treeId, version) {
   return data;
 }
 
+/* Only the owner may delete a tree — enforced by RLS, which grants editors
+   `update` but never `delete`. The catch is that RLS refuses by matching no
+   rows rather than by erroring, so a non-owner's delete returns success
+   having removed nothing. Ask for the count and treat zero as the refusal it
+   actually is, instead of navigating away as though it worked. */
 export async function deleteTree(id) {
-  const { error } = await supabase.from("trees").delete().eq("id", id);
+  const { error, count } = await supabase
+    .from("trees").delete({ count: "exact" }).eq("id", id);
   if (error) throw error;
+  if (!count) throw new Error("Only the person who created this tree can delete it.");
 }
 
 /* ---------- My profile ----------
