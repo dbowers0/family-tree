@@ -75,11 +75,15 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
   const spouseCount = myUnions.filter((u) => u.partners.length === 2).length;
 
   /* ---- who this node is ----
-     A label, not a mechanism: nothing syncs from it yet. Members can see the
-     links (knowing which relatives have accounts is the point); only the
+     The link that makes one profile the source of truth. Members can see the
+     links (knowing which relatives have accounts is the point); only the tree
      owner sets them. The email lives in its own members-only table, never in
      the tree data that a public tree exposes. */
   const claim = claims.find((c) => c.person_id === person.id) ?? null;
+  /* Details and scrapbook belong to the linked person; relationships,
+     documents and notes stay with the tree. The server enforces this — these
+     flags only stop the UI offering an edit that would be dropped. */
+  const canEditPersonal = canEdit && !claim;
   const claimedByMe = claim && user && claim.email === (user.email || "").toLowerCase();
   const takenElsewhere = (email) =>
     claims.find((c) => c.person_id !== person.id && c.email === email.trim().toLowerCase());
@@ -272,7 +276,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
         <div className="bg-white rounded-xl border border-gray-200 p-6 mb-4 flex flex-col sm:flex-row items-center sm:items-start gap-5">
           <div className="relative flex-shrink-0">
             <Avatar p={person} size={96} text="text-2xl" />
-            {canEdit && (
+            {canEdit && !claim && (
               <button aria-label={person.photo ? "Change photo" : "Add photo"} title={person.photo ? "Change photo" : "Add photo"} onClick={() => photoRef.current.click()} disabled={photoBusy}
                 className="absolute -bottom-1 -right-1 bg-white border border-gray-300 rounded-full p-1.5 shadow-sm hover:bg-gray-50 text-gray-600 disabled:opacity-50">
                 <Camera size={14} />
@@ -297,7 +301,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
                   {[lifespan(person), person.occupation, person.deathDate ? "Deceased" : ""].filter(Boolean).join(" · ")}
                 </div>
               </div>
-              {canEdit && !editing && (
+              {canEdit && !editing && !claim && (
                 <button onClick={() => { setForm(person); setEditing(true); }}
                   className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700 flex-shrink-0">
                   <Pencil size={13} /> Edit
@@ -325,9 +329,19 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
                 })}
               </div>
             )}
+            {/* Explain the missing Edit button rather than leaving a dead
+                profile. The server drops edits to these fields anyway, so an
+                enabled form would look like it worked and silently not. */}
+            {isMember && claim && (
+              <p className="text-xs text-gray-500 mt-3 leading-relaxed">
+                {claimedByMe
+                  ? <>These details come from <b>your profile</b> — <a href="/settings" className="text-blue-600 hover:underline">edit them in Settings</a> and every tree you're linked in updates.</>
+                  : <>These details are kept by <b>{claim.email}</b> in their own profile, so they're not edited here. Relationships, documents and notes still belong to this tree.</>}
+              </p>
+            )}
             {photoBusy && <div className="text-xs text-gray-500 mt-2">Uploading photo…</div>}
             {photoErr && <div className="text-xs text-red-500 mt-2">{photoErr}</div>}
-            {canEdit && person.photo && !photoBusy && (
+            {canEdit && !claim && person.photo && !photoBusy && (
               <button onClick={() => updatePerson(person.id, { photo: "" })} className="text-xs text-gray-500 hover:text-red-500 mt-2 py-1.5">Remove photo</button>
             )}
           </div>
@@ -416,7 +430,7 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
         {/* Scrapbook — members only; family photos aren't for public browsing. */}
         {isMember && <Section
           title="Scrapbook"
-          right={canEdit && albums.length > 0 && (
+          right={canEditPersonal && albums.length > 0 && (
             <div className="flex items-center gap-2">
               <span className="text-xs text-gray-500">{photoCount}/{MAX_SCRAPBOOK_PHOTOS}</span>
               {photosRemaining > 0 && (
@@ -432,12 +446,12 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
           {memErr && <p className="text-xs text-red-500 mb-2">{memErr}</p>}
           {albums.length === 0 ? (
             <button
-              onClick={() => canEdit && galleryInputRef.current.click()}
-              disabled={!canEdit}
+              onClick={() => canEditPersonal && galleryInputRef.current.click()}
+              disabled={!canEditPersonal}
               className="w-full border-2 border-dashed border-gray-200 rounded-xl py-10 px-6 text-center transition-colors enabled:hover:border-blue-300 enabled:hover:bg-blue-50 enabled:cursor-pointer">
               <ImagePlus size={28} className="mx-auto text-gray-300 mb-2" />
               <p className="text-sm text-gray-500">
-                {canEdit
+                {canEditPersonal
                   ? `Start ${person.firstName ? `${person.firstName}'s` : "the"} scrapbook — pick a few photos to create the first album.`
                   : "No memories here yet."}
               </p>

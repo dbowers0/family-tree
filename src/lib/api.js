@@ -171,6 +171,53 @@ export async function deleteTree(id) {
   if (error) throw error;
 }
 
+/* ---------- My profile ----------
+   The one place a living person's own details are stored. Trees that have
+   linked a node to this email show these values; the merge happens
+   server-side in get_tree_for_viewer, so there are no copies to drift. */
+
+const PROFILE_COLS =
+  "user_id, email, first_name, middle_name, last_name, gender, birth_date, birth_place, occupation, bio, photo, socials, gallery";
+
+export async function getMyProfile(user) {
+  const { data, error } = await supabase
+    .from("profiles").select(PROFILE_COLS).eq("user_id", user.id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function saveMyProfile(user, fields) {
+  const { error } = await supabase.from("profiles").upsert({
+    user_id: user.id,
+    email: (user.email || "").toLowerCase(),
+    updated_at: new Date().toISOString(),
+    ...fields,
+  });
+  if (error) throw error;
+}
+
+/* Profile photos live under the account, not a tree — the same image is
+   shown by every tree that links to this person. */
+export async function uploadProfilePhoto(user, blob) {
+  const path = `profile/${user.id}.jpg`;
+  const { error } = await supabase.storage.from("photos").upload(path, blob, {
+    upsert: true, contentType: "image/jpeg", cacheControl: "3600",
+  });
+  if (error) throw error;
+  const { data } = supabase.storage.from("photos").getPublicUrl(path);
+  return `${data.publicUrl}?v=${Date.now()}`;
+}
+
+export async function uploadProfileGalleryPhoto(user, photoId, blob) {
+  const path = `profile/${user.id}/gallery-${photoId}.jpg`;
+  const { error } = await supabase.storage.from("photos").upload(path, blob, {
+    upsert: true, contentType: "image/jpeg", cacheControl: "31536000",
+  });
+  if (error) throw error;
+  const { data } = supabase.storage.from("photos").getPublicUrl(path);
+  return data.publicUrl;
+}
+
 /* ---------- Person claims ----------
    Who a node actually is. Members can see the links; only the owner sets
    them. Emails live here rather than in the tree blob precisely so a public
