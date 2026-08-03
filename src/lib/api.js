@@ -208,6 +208,18 @@ export async function uploadProfilePhoto(user, blob) {
   return `${data.publicUrl}?v=${Date.now()}`;
 }
 
+/* Documents under the account rather than a tree, so the same birth
+   certificate isn't uploaded once per family tree that mentions you. */
+export async function uploadProfileRecord(user, recordId, file) {
+  const ext = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const path = `profile/${user.id}/record-${recordId}.${ext}`;
+  const { error } = await supabase.storage.from("records").upload(path, file, {
+    upsert: true, contentType: file.type || "application/octet-stream",
+  });
+  if (error) throw error;
+  return path;
+}
+
 export async function uploadProfileGalleryPhoto(user, photoId, blob) {
   const path = `profile/${user.id}/gallery-${photoId}.jpg`;
   const { error } = await supabase.storage.from("photos").upload(path, blob, {

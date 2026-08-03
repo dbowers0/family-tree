@@ -4,6 +4,8 @@ import { ChevronLeft, Camera } from "lucide-react";
 import * as api from "../lib/api";
 import { downscalePhoto, SOCIAL_PLATFORMS } from "../lib/model";
 import { Avatar, Field, TInput, TSelect } from "./ui";
+import ProfileScrapbook from "./ProfileScrapbook";
+import RecordsSection from "./RecordsSection";
 
 /* ================= My profile =================
    Your own details, kept once. Every tree that has linked a person to this
@@ -16,7 +18,7 @@ import { Avatar, Field, TInput, TSelect } from "./ui";
 
 const BLANK = {
   first_name: "", middle_name: "", last_name: "", gender: "", birth_date: "",
-  birth_place: "", occupation: "", bio: "", photo: "", socials: {}, gallery: [],
+  birth_place: "", occupation: "", bio: "", photo: "", socials: {}, gallery: [], records: [],
 };
 
 const Card = ({ title, children }) => (
@@ -41,6 +43,13 @@ export default function MyProfile({ user }) {
   }, [user]);
 
   const f = (key) => (e) => setProfile((p) => ({ ...p, [key]: e.target.value }));
+
+  /* Save a single field immediately, for the parts that manage their own
+     storage (scrapbook, documents) and shouldn't wait for the button. */
+  const persist = async (patch) => {
+    try { await api.saveMyProfile(user, patch); }
+    catch (e) { setMsg({ ok: false, text: e.message }); }
+  };
 
   const save = async () => {
     setBusy(true); setMsg(null);
@@ -76,8 +85,8 @@ export default function MyProfile({ user }) {
         <p className="text-sm text-gray-500 mt-1.5 mb-5 leading-relaxed">
           Your details, kept in one place. Any family tree that has linked a person to{" "}
           <b>{user.email}</b> shows these instead of its own copy — so you update them here once
-          rather than asking every relative to fix their version. Relationships, documents and
-          other people's research notes still belong to each tree.
+          rather than asking every relative to fix their version. Each tree still keeps its own
+          relationships, research notes and timeline.
         </p>
 
         {profile === null ? (
@@ -135,6 +144,30 @@ export default function MyProfile({ user }) {
               </div>
               <p className="text-xs text-gray-500 mt-1">
                 Only people a tree has been shared with see these — never visitors to a public tree.
+              </p>
+            </Card>
+
+            {/* Media saves as it changes rather than waiting for the button:
+                the files are in storage the moment they're picked, so a list
+                that only persisted on Save could disagree with what's stored. */}
+            <Card title="Scrapbook">
+              <ProfileScrapbook user={user} albums={profile.gallery ?? []}
+                onChange={(gallery) => { setProfile((p) => ({ ...p, gallery })); persist({ gallery }); }} />
+            </Card>
+
+            <Card title="Documents & records">
+              <RecordsSection
+                person={{ id: user.id, records: profile.records ?? [] }}
+                canEdit
+                onRecordUpload={(_pid, recordId, file) => api.uploadProfileRecord(user, recordId, file)}
+                updatePerson={(_pid, patch) => {
+                  setProfile((p) => ({ ...p, ...patch }));
+                  persist(patch);
+                }}
+              />
+              <p className="text-xs text-gray-500 mt-3">
+                Kept once under your account instead of re-uploaded to every tree. Visible only to
+                people a tree has been shared with — never to visitors of a public tree.
               </p>
             </Card>
 
