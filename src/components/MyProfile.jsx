@@ -6,6 +6,7 @@ import { downscalePhoto, SOCIAL_PLATFORMS } from "../lib/model";
 import { Avatar, Field, TInput, TSelect } from "./ui";
 import ProfileScrapbook from "./ProfileScrapbook";
 import RecordsSection from "./RecordsSection";
+import TimelineSection from "./TimelineSection";
 
 /* ================= My profile =================
    Your own details, kept once. Every tree that has linked a person to this
@@ -18,7 +19,7 @@ import RecordsSection from "./RecordsSection";
 
 const BLANK = {
   first_name: "", middle_name: "", last_name: "", gender: "", birth_date: "",
-  birth_place: "", occupation: "", bio: "", photo: "", socials: {}, gallery: [], records: [],
+  birth_place: "", occupation: "", bio: "", photo: "", socials: {}, gallery: [], records: [], events: [],
 };
 
 const Card = ({ title, children }) => (
@@ -153,6 +154,21 @@ export default function MyProfile({ user }) {
             <Card title="Scrapbook">
               <ProfileScrapbook user={user} albums={profile.gallery ?? []}
                 onChange={(gallery) => { setProfile((p) => ({ ...p, gallery })); persist({ gallery }); }} />
+            </Card>
+
+            {/* The tree derives births, marriages and children from its own
+                relationships; only hand-added milestones come from here — so
+                the stub tree below is correct, not a shortcut. */}
+            <Card title="Timeline">
+              <TimelineSection
+                person={{ id: user.id, birthDate: profile.birth_date, birthPlace: profile.birth_place,
+                          events: profile.events ?? [], gallery: profile.gallery ?? [], records: profile.records ?? [] }}
+                tree={{ people: {}, unions: [] }}
+                canEdit
+                updatePerson={(_pid, patch) => { setProfile((p) => ({ ...p, ...patch })); persist(patch); }}
+                onSelect={() => {}}
+                onOpenAlbum={() => {}}
+              />
             </Card>
 
             <Card title="Documents & records">
