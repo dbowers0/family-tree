@@ -582,7 +582,10 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
                   <UserCheck size={14} /> {claim.email}{claimedByMe ? " (you)" : ""}
                 </span>
                 {(isOwner || claimedByMe) && (
-                  <button disabled={claimBusy} onClick={clearClaim}
+                  <button disabled={claimBusy}
+                    onClick={() => window.confirm(
+                      `Unlink ${claim.email}? This person goes back to the details, photo and scrapbook stored in this tree — nothing in ${claimedByMe ? "your" : "their"} profile is deleted.`
+                    ) && clearClaim()}
                     className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-600 disabled:opacity-50">
                     Unlink
                   </button>

@@ -132,6 +132,26 @@ export default function TreeView({ user }) {
   const refreshClaims = () => api.listClaims(id).then(setClaims).catch(() => setClaims([]));
   useEffect(() => { if (isMember) refreshClaims(); else setClaims([]); }, [id, isMember]);
 
+  /* Linking or unlinking changes what the server overlays onto the tree, and
+     the copy in the browser was fetched under the old arrangement. Re-read it
+     so an unlink shows the tree's own details again immediately instead of
+     leaving the profile's on screen until a reload.
+
+     The overlay is applied on read and never written, so the tree's original
+     values were preserved the whole time the link existed — unlinking restores
+     them rather than recovering them. */
+  const onClaimChange = async () => {
+    await refreshClaims();
+    try {
+      const row = await api.getTree(id);
+      const people = row.data.people ?? {}, unions = row.data.unions ?? [];
+      baseRef.current = { name: row.name, people, unions };
+      versionRef.current = row.version ?? versionRef.current;
+      suppressSaveRef.current = true;
+      setTree((t) => (t ? { ...t, name: row.name, people, unions } : t));
+    } catch { /* the claim already changed; a stale view is the lesser problem */ }
+  };
+
   /* ---------- collaborative save ----------
      Sends only what changed since the server last confirmed our state. The
      server merges those ops into whatever is current and hands back the
@@ -834,7 +854,7 @@ export default function TreeView({ user }) {
             isOwner={role === "owner"}
             user={user}
             claims={claims}
-            onClaimChange={refreshClaims}
+            onClaimChange={onClaimChange}
           />
         ) : (
           <div ref={canvasRef} style={{ touchAction: "none" }} className="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing select-none"
