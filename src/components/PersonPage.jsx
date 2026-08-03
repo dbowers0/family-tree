@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
-import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X, Instagram, Facebook, UserCheck } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ChevronLeft, ChevronRight, Pencil, Camera, Heart, Baby, ArrowUp, Trash2, ImagePlus, X, Instagram, Facebook, UserCheck, ArrowRight } from "lucide-react";
 import * as api from "../lib/api";
 import { uid, fullName, formalName, lifespan, yr, relBadge, statusLabel, downscalePhoto, MAX_SCRAPBOOK_PHOTOS, MAX_RECORDS, SOCIAL_PLATFORMS, socialUrl } from "../lib/model";
 import RecordsSection from "./RecordsSection";
@@ -28,6 +29,7 @@ const Section = ({ title, right, children }) => (
 );
 
 export default function PersonPage({ person, tree, canEdit, onBack, onSelect, updatePerson, updateUnion, openModal, onPhotoUpload, onGalleryUpload, onRecordUpload, isMember = true, isOwner = false, user = null, claims = [], onClaimChange }) {
+  const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(person);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -303,15 +305,32 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
                 })}
               </div>
             )}
-            {/* Explain the missing Edit button rather than leaving a dead
-                profile. The server drops edits to these fields anyway, so an
-                enabled form would look like it worked and silently not. */}
+            {/* A linked person's details are read-only here, so say where they
+                do live. A small tinted strip reads as an explanation; a bare
+                paragraph read like an error where the Edit button used to be. */}
             {isMember && claim && (
-              <p className="text-xs text-gray-500 mt-3 leading-relaxed">
-                {claimedByMe
-                  ? <>These details come from <b>your profile</b> — <a href="/profile" className="text-blue-600 hover:underline">edit them in My profile</a> and every tree you're linked in updates.</>
-                  : <>These details are kept by <b>{claim.email}</b> in their own profile, so they're not edited here. Relationships, documents and notes still belong to this tree.</>}
-              </p>
+              <div className={`mt-3 flex items-start gap-2.5 rounded-lg px-3 py-2.5 ${
+                claimedByMe ? "bg-blue-50 border border-blue-100" : "bg-gray-50 border border-gray-200"}`}>
+                <UserCheck size={15} className={`mt-0.5 flex-shrink-0 ${claimedByMe ? "text-blue-500" : "text-gray-400"}`} />
+                <div className="text-xs leading-relaxed min-w-0">
+                  {claimedByMe ? (
+                    <>
+                      <span className="font-medium text-gray-800">Kept in your profile</span>
+                      <span className="text-gray-600"> — edit once and every tree you're linked in updates.</span>
+                      <button onClick={() => navigate("/profile")}
+                        className="mt-1.5 flex items-center gap-1 text-blue-600 font-medium hover:underline">
+                        Edit my profile <ArrowRight size={12} />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-medium text-gray-800">Kept by {claim.email.split("@")[0]}</span>
+                      <span className="text-gray-600"> in their own profile, so these details aren't edited here.
+                        This tree still keeps the relationships, notes and documents.</span>
+                    </>
+                  )}
+                </div>
+              </div>
             )}
             {photoBusy && <div className="text-xs text-gray-500 mt-2">Uploading photo…</div>}
             {photoErr && <div className="text-xs text-red-500 mt-2">{photoErr}</div>}
