@@ -519,15 +519,17 @@ export default function PersonPage({ person, tree, canEdit, onBack, onSelect, up
         </Section>
 
         {/* Linked account — owner assigns, members can see */}
-        {/* The owner may link any node to anyone. Everyone else may only say
-            "this is me" — self-assertion rather than a claim about a third
-            party — and unlink themselves again. RLS enforces both. */}
-        {isMember && (isOwner || !claim || claimedByMe) && (
+        {/* The owner may link any node to anyone. An editor may only say "this
+            is me" and unlink themselves again — self-assertion, not a claim
+            about a third party. Viewers see nothing: a claim rewrites a node's
+            details from the claimer's profile, which is an edit whoever it is
+            about. RLS enforces all of it. */}
+        {canEdit && (isOwner || !claim || claimedByMe) && (
           <Section title="Linked account">
             <p className="text-xs text-gray-500 -mt-1 mb-3 leading-relaxed">
               {isOwner
                 ? "Record which real person this is. Their own profile then supplies the details, photo and scrapbook here. Only people you've shared this tree with can see the link — never visitors to a public tree."
-                : "Linking yourself makes your own profile supply your details, photo and scrapbook in this tree — so you keep them up to date in one place."}
+                : "If this is you, link it: your own profile then supplies your details, photo and scrapbook in this tree, so you keep them current in one place. The tree's owner can unlink it."}
             </p>
             {claim ? (
               <div className="flex flex-wrap items-center gap-2">
