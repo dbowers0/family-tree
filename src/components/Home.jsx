@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Trash2, Pencil, Copy, Upload, Users, LogOut, Share2, Globe, Search, MapPin, Settings as SettingsIcon, ArrowRight, Sparkles } from "lucide-react";
+import { Plus, Trash2, Pencil, Copy, Upload, Users, LogOut, Share2, Globe, Search, MapPin, Settings as SettingsIcon, ArrowRight, Sparkles, X } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import * as api from "../lib/api";
 import { buildSampleTreeData, emptyTreeData, fullName } from "../lib/model";
@@ -13,6 +13,7 @@ export default function Home({ user }) {
   const [renaming, setRenaming] = useState(null);
   const [name, setName] = useState("");
   const fileRef = useRef();
+  const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
 
   const [pubQuery, setPubQuery] = useState("");
@@ -86,16 +87,24 @@ export default function Home({ user }) {
     try { await api.renameTree(t.id, name.trim()); load(); } catch (e) { setErr(e.message); }
   };
 
+  /* Checks the parsed file, not the defaulted copy. The previous version
+     applied `?? {}` first and then tested the result, so the guard could never
+     fail and any JSON at all became an empty tree named "Imported tree". */
   const importFile = (e) => {
     const f = e.target.files[0]; if (!f) return;
     const r = new FileReader();
     r.onload = async () => {
       try {
         const parsed = JSON.parse(r.result);
-        const data = { people: parsed.people ?? {}, unions: parsed.unions ?? [] };
-        if (!data.people || !Array.isArray(data.unions)) throw new Error();
-        await createTree(data, parsed.name || "Imported tree");
-      } catch { window.alert("Invalid tree file."); }
+        const ok = parsed && typeof parsed.people === "object" && parsed.people !== null
+          && !Array.isArray(parsed.people) && Array.isArray(parsed.unions);
+        if (!ok) throw new Error();
+        setCreating(false);
+        await createTree({ people: parsed.people, unions: parsed.unions },
+                         parsed.name || "Restored tree");
+      } catch {
+        window.alert("That doesn't look like a Stemmatix backup. Use a file saved from a tree's settings → Backup & import → Export.");
+      }
     };
     r.readAsText(f); e.target.value = "";
   };
@@ -131,13 +140,9 @@ export default function Home({ user }) {
           </div>
 
           <div className="flex gap-2 mt-4 sm:mt-3">
-            <button onClick={() => createTree(emptyTreeData(), "New Family Tree")}
+            <button onClick={() => setCreating(true)}
               className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700">
               <Plus size={16} /> New tree
-            </button>
-            <button onClick={() => fileRef.current.click()}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 text-sm bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">
-              <Upload size={16} /> Import
             </button>
             <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={importFile} />
           </div>
@@ -232,7 +237,7 @@ export default function Home({ user }) {
               <div className="text-center py-16">
                 <p className="text-gray-500 mb-4">No trees yet.</p>
                 <div className="flex justify-center gap-2">
-                  <button onClick={() => createTree(emptyTreeData(), "New Family Tree")} className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700">Create your first tree</button>
+                  <button onClick={() => setCreating(true)} className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700">Create your first tree</button>
                   <button onClick={() => createTree(buildSampleTreeData(), "Sample Family")} className="px-4 py-2 text-sm bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">Try the sample tree</button>
                 </div>
               </div>
@@ -364,6 +369,60 @@ export default function Home({ user }) {
           )}
         </div>
       </div>
+
+      {/* Starting a tree from a backup is still starting a tree, so the choice
+          belongs inside New tree rather than beside it as a rival button. It
+          also gives the restore option room to say what file it wants, which
+          a toolbar button never could. */}
+      {creating && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onMouseDown={() => setCreating(false)}>
+          <div className="bg-white w-full sm:w-[26rem] rounded-t-2xl sm:rounded-2xl shadow-2xl p-5"
+            onMouseDown={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-1">
+              <h3 className="font-semibold text-gray-800">New tree</h3>
+              <button aria-label="Close" onClick={() => setCreating(false)}
+                className="p-2 -m-2 text-gray-400 hover:text-gray-600"><X size={18} /></button>
+            </div>
+            <p className="text-xs text-gray-500 mb-4">How would you like to start?</p>
+
+            <button onClick={() => { setCreating(false); createTree(emptyTreeData(), "New Family Tree"); }}
+              className="w-full text-left flex items-start gap-3 rounded-xl border border-gray-200 hover:border-blue-300 hover:bg-blue-50 p-3.5 mb-2">
+              <span className="w-9 h-9 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center flex-shrink-0">
+                <Plus size={17} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-gray-800">Start from scratch</span>
+                <span className="block text-xs text-gray-500 leading-relaxed">An empty tree — add yourself, then work outwards.</span>
+              </span>
+            </button>
+
+            <button onClick={() => { setCreating(false); createTree(buildSampleTreeData(), "Sample Family"); }}
+              className="w-full text-left flex items-start gap-3 rounded-xl border border-gray-200 hover:border-blue-300 hover:bg-blue-50 p-3.5 mb-2">
+              <span className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0">
+                <Users size={17} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-gray-800">Try a sample family</span>
+                <span className="block text-xs text-gray-500 leading-relaxed">A filled-in tree to explore before committing your own.</span>
+              </span>
+            </button>
+
+            <button onClick={() => fileRef.current.click()}
+              className="w-full text-left flex items-start gap-3 rounded-xl border border-gray-200 hover:border-blue-300 hover:bg-blue-50 p-3.5">
+              <span className="w-9 h-9 rounded-lg bg-gray-100 text-gray-600 flex items-center justify-center flex-shrink-0">
+                <Upload size={17} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-gray-800">Restore from a backup</span>
+                <span className="block text-xs text-gray-500 leading-relaxed">
+                  A .json file exported from a tree's settings. Not GEDCOM — that isn't supported yet.
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
