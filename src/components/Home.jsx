@@ -101,30 +101,45 @@ export default function Home({ user }) {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 p-8">
+    <div className="min-h-screen bg-gray-100 px-4 py-6 sm:p-8">
       <div className="max-w-3xl mx-auto">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <img src="/favicon.svg" alt="" className="w-8 h-8" />
-              <h1 className="text-2xl font-bold text-gray-800 tracking-tight">Stemmatix</h1>
+        {/* Two rows on a phone, one on a desktop. Four controls plus an email
+            never fitted across a narrow screen, and shrinking them just made
+            everything hard to tap. Account controls stay as icons beside the
+            title; the two actions get a full-width row of their own. */}
+        <div className="mb-6">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5">
+                <img src="/favicon.svg" alt="" className="w-8 h-8 flex-shrink-0" />
+                <h1 className="text-2xl font-bold text-gray-800 tracking-tight">Stemmatix</h1>
+              </div>
+              <p className="text-sm text-gray-500 mt-1.5 truncate">
+                Your family trees · <span className="text-gray-400">{user.email}</span>
+              </p>
             </div>
-            <p className="text-sm text-gray-500 mt-1.5">Your family trees · signed in as {user.email}</p>
+            <div className="flex gap-2 flex-shrink-0">
+              <button aria-label="Settings" title="Settings" onClick={() => navigate("/settings")}
+                className="p-2.5 text-gray-400 hover:text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+                <SettingsIcon size={16} />
+              </button>
+              <button aria-label="Sign out" title="Sign out" onClick={() => supabase.auth.signOut()}
+                className="p-2.5 text-gray-400 hover:text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+                <LogOut size={16} />
+              </button>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <button onClick={() => fileRef.current.click()} className="flex items-center gap-1.5 px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">
-              <Upload size={15} /> Import
+
+          <div className="flex gap-2 mt-4 sm:mt-3">
+            <button onClick={() => createTree(emptyTreeData(), "New Family Tree")}
+              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+              <Plus size={16} /> New tree
+            </button>
+            <button onClick={() => fileRef.current.click()}
+              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 text-sm bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">
+              <Upload size={16} /> Import
             </button>
             <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={importFile} />
-            <button onClick={() => createTree(emptyTreeData(), "New Family Tree")} className="flex items-center gap-1.5 px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700">
-              <Plus size={15} /> New tree
-            </button>
-            <button aria-label="Settings" title="Settings" onClick={() => navigate("/settings")} className="p-2 text-gray-400 hover:text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
-              <SettingsIcon size={15} />
-            </button>
-            <button aria-label="Sign out" title="Sign out" onClick={() => supabase.auth.signOut()} className="p-2 text-gray-400 hover:text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
-              <LogOut size={15} />
-            </button>
           </div>
         </div>
 
