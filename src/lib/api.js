@@ -270,6 +270,58 @@ export async function removeClaim(treeId, personId) {
   if (error) throw error;
 }
 
+/* ---------- Access requests ----------
+   Asking the owner to be let in. A request grants nothing on its own; the
+   approval is what writes the share row, server-side. */
+
+export async function requestAccess(treeId, role, message, user) {
+  const { data, error } = await supabase.from("access_requests").insert({
+    tree_id: treeId,
+    requester_id: user.id,
+    requester_email: (user.email || "").toLowerCase(),
+    role_wanted: role,
+    message,
+  }).select().single();
+  if (error) throw error;
+  return data;
+}
+
+/* Your own request for one tree, if any — so the button can say "requested". */
+export async function myAccessRequest(treeId, user) {
+  const { data, error } = await supabase
+    .from("access_requests")
+    .select("id, role_wanted, status, created_at")
+    .eq("tree_id", treeId).eq("requester_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(1).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function listAccessRequests(treeId) {
+  const { data, error } = await supabase
+    .from("access_requests")
+    .select("id, requester_email, role_wanted, message, status, created_at")
+    .eq("tree_id", treeId).eq("status", "pending")
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+/* role lets an owner approve an edit request as read-only rather than refuse. */
+export async function decideAccessRequest(id, approve, role = null) {
+  const { error } = await supabase.rpc("decide_access_request", {
+    _request_id: id, _approve: approve, _role: role,
+  });
+  if (error) throw error;
+}
+
+export async function pendingRequestCounts() {
+  const { data, error } = await supabase.rpc("my_pending_request_counts");
+  if (error) throw error;
+  return Object.fromEntries((data ?? []).map((r) => [r.tree_id, Number(r.pending)]));
+}
+
 /* ---------- Album comments ----------
    Scoped to a tree, so a profile-owned album shown in several trees keeps a
    separate conversation in each. See add-album-comments.sql for why. */

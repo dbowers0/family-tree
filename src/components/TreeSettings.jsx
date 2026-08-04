@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ChevronLeft, Globe, Lock, Trash2, Link as LinkIcon, Check, Users, AlertTriangle,
-  Upload, Download,
+  Upload, Download, KeyRound, Clock,
 } from "lucide-react";
 import * as api from "../lib/api";
 import { diffTree } from "../lib/ops";
@@ -36,6 +36,9 @@ export default function TreeSettings({ user }) {
   const [confirmPublic, setConfirmPublic] = useState(false);
 
   const [shares, setShares] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [reqBusy, setReqBusy] = useState(null);
+  const [reqErr, setReqErr] = useState("");
   const [email, setEmail] = useState("");
   const [shareRole, setShareRole] = useState("viewer");
   const [shareErr, setShareErr] = useState("");
@@ -67,6 +70,22 @@ export default function TreeSettings({ user }) {
   useEffect(() => {
     if (isOwner) api.listShares(id).then(setShares).catch((e) => setShareErr(e.message));
   }, [id, isOwner]);
+
+  const loadRequests = () => api.listAccessRequests(id).then(setRequests).catch(() => setRequests([]));
+  useEffect(() => { if (isOwner) loadRequests(); }, [id, isOwner]);
+
+  /* Approving writes the share and closes the request in one server call, so
+     the two can't end up disagreeing. The granted role is passed separately
+     from the requested one — an edit request can be approved as read-only
+     rather than refused outright. */
+  const decide = async (req, approve, role) => {
+    setReqBusy(req.id); setReqErr("");
+    try {
+      await api.decideAccessRequest(req.id, approve, role ?? null);
+      await Promise.all([loadRequests(), api.listShares(id).then(setShares)]);
+    } catch (e) { setReqErr(e.message); }
+    setReqBusy(null);
+  };
 
   const saveName = async () => {
     const n = name.trim();
@@ -270,6 +289,55 @@ export default function TreeSettings({ user }) {
                 </button>
               )}
             </Section>
+
+            {/* ---------- Requests ----------
+                Only rendered when something is waiting: a permanently empty
+                "no requests" panel is furniture on a page people visit to
+                change one setting. */}
+            {requests.length > 0 && (
+              <div className="bg-white rounded-xl border border-amber-200 p-5 mb-4">
+                <h3 className="text-sm font-semibold text-gray-700 flex items-center gap-1.5">
+                  <KeyRound size={15} className="text-amber-600" />
+                  {requests.length} {requests.length === 1 ? "person wants" : "people want"} access
+                </h3>
+                <p className="text-xs text-gray-500 mt-1 mb-3 leading-relaxed">
+                  Approving adds them to the list below. Nothing has been shared yet.
+                </p>
+                {reqErr && <p className="text-xs text-red-600 mb-2">{reqErr}</p>}
+
+                {requests.map((r) => (
+                  <div key={r.id} className="border border-gray-200 rounded-xl p-3.5 mb-2">
+                    <div className="text-sm text-gray-800 break-all">{r.requester_email}</div>
+                    <div className="text-xs text-gray-500 mt-0.5 flex items-center gap-1">
+                      <Clock size={11} /> asked for{" "}
+                      <b className="font-medium">{r.role_wanted === "editor" ? "edit" : "read"} access</b>
+                    </div>
+                    {r.message && (
+                      <p className="text-sm text-gray-600 mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-2 whitespace-pre-wrap">
+                        {r.message}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2 mt-2.5">
+                      <button disabled={reqBusy === r.id} onClick={() => decide(r, true, r.role_wanted)}
+                        className="px-3 py-1.5 text-sm bg-emerald-700 text-white rounded-lg hover:bg-emerald-800 disabled:opacity-50">
+                        Give {r.role_wanted === "editor" ? "edit" : "read"} access
+                      </button>
+                      {r.role_wanted === "editor" && (
+                        <button disabled={reqBusy === r.id} onClick={() => decide(r, true, "viewer")}
+                          className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700 disabled:opacity-50">
+                          Read only instead
+                        </button>
+                      )}
+                      <div className="flex-1" />
+                      <button disabled={reqBusy === r.id} onClick={() => decide(r, false)}
+                        className="px-3 py-1.5 text-sm text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50">
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* ---------- People with access ---------- */}
             <Section

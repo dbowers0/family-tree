@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Trash2, Pencil, Copy, Upload, Users, LogOut, Share2, Globe, Search, MapPin, Settings as SettingsIcon, ArrowRight, Sparkles, X } from "lucide-react";
+import { Plus, Trash2, Pencil, Copy, Upload, Users, LogOut, Share2, Globe, Search, MapPin, Settings as SettingsIcon, ArrowRight, Sparkles, X, KeyRound } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import * as api from "../lib/api";
 import { buildSampleTreeData, emptyTreeData, fullName } from "../lib/model";
@@ -14,6 +14,7 @@ export default function Home({ user }) {
   const [name, setName] = useState("");
   const fileRef = useRef();
   const [creating, setCreating] = useState(false);
+  const [pending, setPending] = useState({});   // treeId -> waiting access requests
   const navigate = useNavigate();
 
   const [pubQuery, setPubQuery] = useState("");
@@ -30,6 +31,10 @@ export default function Home({ user }) {
   useEffect(() => {
     api.getMyProfile(user).then((row) => setProfile(row ?? null)).catch(() => setProfile(null));
   }, [user]);
+
+  /* Owners would otherwise only discover a request by opening settings for a
+     reason they don't yet have. One call covers every tree they own. */
+  useEffect(() => { api.pendingRequestCounts().then(setPending).catch(() => setPending({})); }, []);
 
   /* Search people across every public tree (debounced). */
   useEffect(() => {
@@ -215,6 +220,13 @@ export default function Home({ user }) {
                           {/* "Shared with you" means someone invited you by email — not
                               simply that the tree is public and you found it. */}
                           {!mine && t.visibility !== "public" && <span className="flex items-center gap-1 text-xs font-normal text-blue-600 bg-blue-50 rounded-full px-2 py-0.5"><Share2 size={10} /> Shared with you</span>}
+                          {mine && pending[t.id] > 0 && (
+                            <button onClick={(e) => { e.stopPropagation(); navigate(`/tree/${t.id}/settings`); }}
+                              title="Someone is asking for access"
+                              className="flex items-center gap-1 text-xs font-medium text-amber-800 bg-amber-100 border border-amber-200 rounded-full px-2 py-0.5 hover:bg-amber-200">
+                              <KeyRound size={10} /> {pending[t.id]} waiting
+                            </button>
+                          )}
                           {t.visibility === "public" && <span className="flex items-center gap-1 text-xs font-normal text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5"><Globe size={10} /> Public</span>}
                         </div>
                         <div className="text-xs text-gray-500">

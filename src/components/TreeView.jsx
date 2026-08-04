@@ -15,6 +15,7 @@ import { Avatar, ringColor, Modal, PersonModalForm, AddChildForm, AddParentsForm
 import PersonPage from "./PersonPage";
 import HistoryModal from "./HistoryModal";
 import SuggestionsModal from "./SuggestionsModal";
+import RequestAccess from "./RequestAccess";
 
 /* One row in the mobile actions sheet: icon, name, and a one-line description
    so every action explains itself. `active` highlights the current view mode. */
@@ -655,6 +656,12 @@ export default function TreeView({ user }) {
             shared it with a different email of yours, sign out below and sign back in with that one.
             Otherwise, ask them to open the tree → <b>Share</b> → add <b className="break-all">{user.email}</b>.
           </p>
+          {/* The advice above assumes you can reach the owner. Often you can't
+              — you followed a link from a cousin. Asking in-app is the route
+              that doesn't depend on already knowing someone. */}
+          <div className="border-t border-gray-200 pt-4 mb-4">
+            <RequestAccess treeId={id} user={user} />
+          </div>
           <div className="flex justify-center gap-2">
             <button onClick={() => navigate("/")} className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700">My trees</button>
             <button onClick={() => supabase.auth.signOut()} className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">Sign out & switch email</button>
